@@ -19,6 +19,7 @@ describe('checkClaim', () => {
   it('rejects a quote that is not in the cited lines, even if it is elsewhere in the file', () => {
     expect(checkClaim(claim('It calls setTimeout.', fileEv(1, 1, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
       'quote "return setTimeout(run, delayMs)" is not in src/a.ts lines 1-1',
+      'claim mentions setTimeout, which is not in the cited text',
     ])
   })
 
@@ -37,6 +38,14 @@ describe('checkClaim', () => {
   it('rejects a code span the cited text does not contain', () => {
     expect(checkClaim(claim('`go` clamps with `MAX_DELAY`.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
       'claim mentions `MAX_DELAY`, which is not in the cited text',
+    ])
+  })
+
+  it('also checks camelCase and snake_case identifiers written without backticks', () => {
+    expect(checkClaim(claim('go passes delayMs to setTimeout.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).ok).toBe(true)
+    expect(checkClaim(claim('go caps the delay at maxDelay and retry_limit.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
+      'claim mentions maxDelay, which is not in the cited text',
+      'claim mentions retry_limit, which is not in the cited text',
     ])
   })
 

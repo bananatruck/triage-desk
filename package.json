@@ -7,9 +7,6 @@
   "engines": {
     "node": ">=22.18"
   },
-  "bin": {
-    "triage-desk": "src/cli/main.ts"
-  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

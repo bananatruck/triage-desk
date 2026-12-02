@@ -1,7 +1,8 @@
 // The evidence checker. Deterministic: no model call can change a verdict.
 //
 // A claim passes only if every piece of its evidence resolves and contains its quote, and every
-// code identifier, number, file path and issue number the claim mentions appears in what it cites.
+// code identifier (in backticks, or camelCase and snake_case words), number, file path and issue number
+// the claim mentions appears in what it cites.
 // limit: this proves the cited text says what the claim quotes and mentions, not that the claim's
 // reasoning follows from it. A claim that quotes the right line and draws the wrong conclusion in
 // plain words passes. Catching that needs a judgement the checker deliberately does not make.
@@ -44,6 +45,12 @@ function resolve(ev: Evidence, ctx: CheckContext): Resolved | string {
 /** Spans written in backticks, e.g. `delayMs`. */
 function codeSpans(text: string): string[] {
   return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.trim()).filter((s) => s.length > 0)
+}
+
+/** Identifiers written without backticks: camelCase (maxDelay) and snake_case (retry_limit). */
+function bareIdentifiers(text: string): string[] {
+  const prose = text.replace(/`[^`]*`/g, ' ')
+  return [...new Set(prose.match(/\b(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\b/g) ?? [])]
 }
 
 /** Numbers the claim states as facts. Issue numbers, line numbers and numbers inside code spans are checked elsewhere. */
@@ -89,6 +96,9 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
     const allNumbers = new Set(numbersIn(cited.map((c) => c.text).join('\n')))
     for (const span of codeSpans(claim.text)) {
       if (!all.includes(normalize(span))) reasons.push(`claim mentions \`${span}\`, which is not in the cited text`)
+    }
+    for (const id of bareIdentifiers(claim.text)) {
+      if (!all.includes(id)) reasons.push(`claim mentions ${id}, which is not in the cited text`)
     }
     for (const n of claimedNumbers(claim.text)) {
       if (!allNumbers.has(n)) reasons.push(`claim states the number ${n}, which is not in the cited text`)
