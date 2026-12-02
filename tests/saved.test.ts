@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ScriptedModelClient } from '../src/core/model.ts'
 import { runTriage } from '../src/core/pipeline.ts'
 import { SAMPLE_ISSUES, SAMPLE_SNAPSHOT, SCRIPTS } from '../src/samples/index.ts'
-import { citedText, CONTEXT_LINES, parseSavedRun } from '../src/web/saved.ts'
+import { citedText, CONTEXT_LINES, evidenceContext, parseSavedRun } from '../src/web/saved.ts'
 import { fakeClock } from './helpers.ts'
 
 describe('saved runs', () => {
@@ -69,5 +69,23 @@ describe('citedText', () => {
     expect(citedText({ kind: 'issue', number: 41, quote: 'q' }, SAMPLE_SNAPSHOT, SAMPLE_ISSUES[0])).toMatchObject({ kind: 'issue' })
     expect(citedText({ kind: 'issue', number: 41, quote: 'q' }, SAMPLE_SNAPSHOT)).toBeUndefined()
     expect(citedText({ kind: 'file', path: 'nope.ts', startLine: 1, endLine: 1, quote: 'q' }, SAMPLE_SNAPSHOT)).toBeUndefined()
+  })
+})
+
+describe('evidenceContext', () => {
+  it('keeps the snapshot and issue a run in this tab used, even after another snapshot with the same name is loaded', async () => {
+    const result = await runTriage({ snapshot: SAMPLE_SNAPSHOT, issue: SAMPLE_ISSUES[0]!, model: new ScriptedModelClient(SCRIPTS[41]!), clock: fakeClock() })
+    const reloaded = { ...SAMPLE_SNAPSHOT, files: [] }
+    const ownIssue = { ...SAMPLE_ISSUES[0]!, body: 'the text this run was given' }
+    expect(evidenceContext({ snapshot: SAMPLE_SNAPSHOT, issue: ownIssue }, result, reloaded)).toEqual({ snapshot: SAMPLE_SNAPSHOT, issue: ownIssue })
+  })
+
+  it('looks up an opened run only in a snapshot with the name it recorded, using the issue it recorded', async () => {
+    const result = await runTriage({ snapshot: SAMPLE_SNAPSHOT, issue: SAMPLE_ISSUES[0]!, model: new ScriptedModelClient(SCRIPTS[41]!), clock: fakeClock() })
+    expect(evidenceContext(undefined, result, SAMPLE_SNAPSHOT)).toEqual({ snapshot: SAMPLE_SNAPSHOT, issue: SAMPLE_ISSUES[0] })
+    expect(evidenceContext(undefined, result, { ...SAMPLE_SNAPSHOT, name: 'other' })).toBeUndefined()
+    const failed = await runTriage({ snapshot: SAMPLE_SNAPSHOT, issue: SAMPLE_ISSUES[0]!, model: new ScriptedModelClient([]), clock: fakeClock() })
+    expect(evidenceContext(undefined, failed, SAMPLE_SNAPSHOT)).toEqual({ snapshot: SAMPLE_SNAPSHOT, issue: undefined })
+    expect(evidenceContext(undefined, failed, { ...SAMPLE_SNAPSHOT, name: 'other' })).toBeUndefined()
   })
 })

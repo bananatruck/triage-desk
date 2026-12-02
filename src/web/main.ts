@@ -6,7 +6,7 @@ import { describe, type TraceEvent } from '../core/trace.ts'
 import { snapshotSchema, type Claim, type Evidence, type Issue, type Snapshot } from '../core/types.ts'
 import { SAMPLE_ISSUES, SAMPLE_SNAPSHOT, SCRIPTS } from '../samples/index.ts'
 import { append, clear, h, inlineCode } from './dom.ts'
-import { citedText, parseSavedRun, type SavedRun } from './saved.ts'
+import { citedText, evidenceContext, parseSavedRun, type RunContext, type SavedRun } from './saved.ts'
 
 /** The repository being triaged: the bundled synthetic sample, or a snapshot the user loads. */
 let snapshot: Snapshot = SAMPLE_SNAPSHOT
@@ -25,10 +25,12 @@ interface State {
   selected: number
   follow: boolean
   result: RunResult | undefined
+  /** The snapshot and issue of the run made in this tab; undefined for a run opened from a file. */
+  run: RunContext | undefined
   replayTimer: number | undefined
 }
 
-const state: State = { issue: 41, mode: 'scripted', controller: undefined, events: [], selected: -1, follow: true, result: undefined, replayTimer: undefined }
+const state: State = { issue: 41, mode: 'scripted', controller: undefined, events: [], selected: -1, follow: true, result: undefined, run: undefined, replayTimer: undefined }
 
 // ---------- layout ----------
 
@@ -257,6 +259,7 @@ async function run(): Promise<void> {
   state.selected = -1
   state.follow = true
   state.result = undefined
+  state.run = { snapshot, issue }
   clear(traceList)
   clear(traceDetail)
   renderNotePlaceholder('Running...')
@@ -447,6 +450,7 @@ loadInput.addEventListener('change', async () => {
   }
   stopReplay()
   state.events = []
+  state.run = undefined
   state.selected = -1
   state.follow = false
   clear(traceList)
@@ -609,8 +613,8 @@ function openEvidence(ev: Evidence, claim: Claim): void {
   const title = h('h2', { id: 'evidence-title' }, `${claim.id}: ${evidenceLabel(ev)}`)
   const body = h('div', { class: 'evidence-body' })
   // A saved run from another repository cannot be looked up in this page's snapshot.
-  const sameRepo = !state.result?.ok || state.result.note.snapshot.name === snapshot.name
-  const cited = sameRepo ? citedText(ev, snapshot, state.result?.ok ? state.result.note.issue : currentIssue()) : undefined
+  const context = evidenceContext(state.run, state.result, snapshot)
+  const cited = context ? citedText(ev, context.snapshot, context.issue) : undefined
   if (!cited) {
     body.append(h('p', {}, 'The cited text is not available in this page.'), h('p', {}, 'Quote: ', h('mark', {}, ev.quote)))
   } else if (cited.kind === 'file') {
@@ -627,13 +631,6 @@ function openEvidence(ev: Evidence, claim: Claim): void {
   append(dialog, [h('div', { class: 'dialog-head' }, title, close), h('p', { class: 'ctext' }, ...inlineCode(claim.text)), body])
   dialog.showModal()
   dialog.querySelector<HTMLElement>('tr.cited')?.scrollIntoView({ block: 'center' })
-}
-
-/** The issue of the run on screen, read from its first trace event. */
-function currentIssue(): Issue | undefined {
-  const first = state.events[0]
-  if (first?.type !== 'run.start') return undefined
-  return SAMPLE_ISSUES.find((i) => i.number === first.issue) ?? selectedIssue()
 }
 
 function markQuote(text: string, range: [number, number]): Node[] {

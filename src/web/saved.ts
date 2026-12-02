@@ -97,6 +97,26 @@ export function parseSavedRun(text: string): SavedRun | string {
   return data as SavedRun
 }
 
+/** The repository and issue a run's evidence is looked up in. */
+export interface RunContext {
+  snapshot: Snapshot
+  issue: Issue | undefined
+}
+
+/**
+ * Where to look up the evidence of the run on screen. A run made in this tab keeps the snapshot and issue it
+ * ran on, even after another snapshot is loaded. An opened file uses the page's snapshot only when it has the
+ * name the run recorded, and its own copy of the issue; otherwise nothing is looked up and the recorded quote is shown.
+ */
+export function evidenceContext(inTab: RunContext | undefined, result: RunResult | undefined, page: Snapshot): RunContext | undefined {
+  if (inTab) return inTab
+  if (!result) return undefined
+  const first = result.trace.events[0]
+  const name = result.ok ? result.note.snapshot.name : first?.type === 'run.start' ? first.snapshot : undefined
+  if (name !== page.name) return undefined
+  return { snapshot: page, issue: result.ok ? result.note.issue : undefined }
+}
+
 export interface CitedLine {
   number: number
   text: string
