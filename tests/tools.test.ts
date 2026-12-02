@@ -42,6 +42,12 @@ describe('tools', () => {
     expect(runTool('get_issue', { number: 9 }, ctx).text).toBe('error: no issue #9')
   })
 
+  it('search_issues still returns up to its limit when the issue being triaged is itself among the earlier issues', () => {
+    // A loaded snapshot holds the open issue the user picked, so the index contains the issue being triaged.
+    const triaged = { ...ctx, issue: snapshot.issues[0]! }
+    expect(runTool('search_issues', { query: 'timer fires early, add colours', limit: 1 }, triaged).summary).toBe('1 matches: #2')
+  })
+
   it('rejects unknown tools and bad arguments with the expected shape', () => {
     expect(runTool('rm', {}, ctx).text).toBe('error: unknown tool "rm". Tools: search_code, read_file, search_issues, get_issue')
     expect(runTool('read_file', { file: 'x' }, ctx).text).toBe(

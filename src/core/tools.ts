@@ -109,7 +109,11 @@ export const searchIssues: Tool<Infer<typeof searchArgs>> = {
   usage: '{"query": string, "limit"?: 1-8}',
   args: searchArgs,
   run({ query, limit = 5 }, ctx) {
-    const hits = ctx.index.issues.search(query, limit).filter((h) => h.item.number !== ctx.issue.number)
+    // One extra result, because the issue being triaged may be in the index and is dropped here.
+    const hits = ctx.index.issues
+      .search(query, limit + 1)
+      .filter((h) => h.item.number !== ctx.issue.number)
+      .slice(0, limit)
     if (hits.length === 0) return { ok: true, text: `no issues match ${JSON.stringify(query)}`, summary: '0 matches' }
     const text = hits
       .map((h) => `#${h.item.number} [${h.item.state}] [${h.item.labels.join(', ')}] ${h.item.title}\n  ${h.item.body.slice(0, 160)}`)
