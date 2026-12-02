@@ -6,7 +6,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright-core'
 import { chromiumPath, serveDist } from './serve.ts'
 
@@ -225,14 +225,20 @@ try {
 const last = cues.at(-1)
 if (last) last.end = clock
 writeFileSync(join(outDir, 'demo.srt'), cues.map((c, i) => `${i + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${c.text}\n`).join('\n'))
-const list = frames.map((f) => `file '${f.file}'\nduration ${f.seconds}`).join('\n')
-writeFileSync(join(framesDir, 'list.txt'), `${list}\n`)
+// The concat demuxer reads each file name relative to the list's own folder, so the list holds bare names
+// (frames live beside it), which works for a relative outDir too. It only honours a duration when another
+// entry follows, so the last frame is listed once more, and -t below ends the video exactly at the timeline's end.
+const list = frames.map((f) => `file '${basename(f.file)}'\nduration ${f.seconds}`)
+const lastFrame = frames.at(-1)
+if (lastFrame) list.push(`file '${basename(lastFrame.file)}'\nduration ${1 / FPS}`)
+writeFileSync(join(framesDir, 'list.txt'), `${list.join('\n')}\n`)
 execFileSync(
   'ffmpeg',
   [
     '-y',
     '-loglevel', 'error',
     '-f', 'concat', '-safe', '0', '-i', join(framesDir, 'list.txt'),
+    '-t', clock.toFixed(3),
     '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '30', '-r', String(FPS), '-tune', 'stillimage', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
     join(outDir, 'demo.mp4'),
   ],
