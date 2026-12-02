@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -23,6 +23,17 @@ describe('snapshot', () => {
     writeFileSync(join(dir, 'package-lock.json'), '{}')
     writeFileSync(join(dir, 'logo.png'), 'x')
     expect(collectFiles(dir).map((f) => f.path)).toEqual(['src/a.ts'])
+  })
+
+  it('does not follow symbolic links, so a checkout cannot pull in files from outside it or loop forever', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'secret-'))
+    writeFileSync(join(outside, 'credentials'), 'token=abc')
+    const dir = mkdtempSync(join(tmpdir(), 'snap-'))
+    writeFileSync(join(dir, 'a.ts'), 'x')
+    symlinkSync(join(outside, 'credentials'), join(dir, 'leak.txt'))
+    symlinkSync(outside, join(dir, 'linked'))
+    symlinkSync(dir, join(dir, 'loop'))
+    expect(collectFiles(dir).map((f) => f.path)).toEqual(['a.ts'])
   })
 
   it('accepts the issue shape that gh issue list prints', () => {

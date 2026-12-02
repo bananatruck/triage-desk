@@ -1,7 +1,7 @@
 // Builds a snapshot from a local checkout and an issues file, for example the output of
 // `gh issue list --state all --limit 500 --json number,title,body,state,labels`.
 
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { snapshotSchema, type Issue, type Label, type Snapshot } from '../core/types.ts'
 
@@ -15,10 +15,12 @@ export function collectFiles(root: string): { path: string; text: string }[] {
   const walk = (dir: string) => {
     for (const name of readdirSync(dir).sort()) {
       const full = join(dir, name)
-      const st = statSync(full)
+      // lstat, not stat: a symbolic link is skipped, so a file outside the checkout is never read and a link loop cannot recurse.
+      const st = lstatSync(full)
+      if (st.isSymbolicLink()) continue
       if (st.isDirectory()) {
         if (!SKIP_DIRS.has(name)) walk(full)
-      } else if (TEXT_EXTENSIONS.test(name) && st.size <= MAX_FILE_BYTES && !/lock\.(json|yaml)$|\.lock$/.test(name)) {
+      } else if (st.isFile() && TEXT_EXTENSIONS.test(name) && st.size <= MAX_FILE_BYTES && !/lock\.(json|yaml)$|\.lock$/.test(name)) {
         if (out.length >= MAX_FILES) throw new Error(`more than ${MAX_FILES} text files under ${root}; point at a smaller directory`)
         out.push({ path: relative(root, full).split(sep).join('/'), text: readFileSync(full, 'utf8') })
       }

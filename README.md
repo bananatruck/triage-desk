@@ -84,6 +84,7 @@ node src/cli/main.ts run --issue 42 --live --model <model> [--base-url https://a
 ```
 
 Triage your own repository: build a snapshot from a local checkout and its issues, then run live from the command line, or load the snapshot in the web app ("Load your own repository snapshot") and run there with your key.
+The snapshot builder reads text files only, skips dependency and build folders and lockfiles, and does not follow symbolic links, so nothing outside the checkout is read.
 
 ```sh
 gh issue list --state all --limit 500 --json number,title,body,state,labels > issues.json
