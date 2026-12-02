@@ -21,6 +21,9 @@ describe('extractJson', () => {
     expect(extractJson('Only {} here.', wanted)).toEqual({ ok: true, value: {} })
   })
   it('reports a reply without JSON', () => expect(extractJson('I think it is a bug.')).toEqual({ ok: false, errors: ['reply contains no JSON object'] }))
+  it('passes over a lone brace in prose that is not the start of an object, to the answer after it', () => {
+    expect(extractJson('A lone { brace in prose, then the answer:\n{"action": "final", "result": {}}')).toEqual({ ok: true, value: { action: 'final', result: {} } })
+  })
   it('reports unbalanced braces', () => expect(extractJson('{"a": {"b": 1}')).toEqual({ ok: false, errors: ['reply has a JSON object that never closes (unbalanced braces)'] }))
   it('reports invalid JSON with the parser message', () => {
     const r = extractJson("{'a': 1}")

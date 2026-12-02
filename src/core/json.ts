@@ -36,8 +36,14 @@ function objectsIn(source: string): { values: unknown[]; error: string | undefin
   while (start !== -1) {
     const end = matchingBrace(source, start)
     if (end === -1) {
-      error ??= 'reply has a JSON object that never closes (unbalanced braces)'
-      break
+      // A brace that opens what looks like an object ({" or {}) and never closes is a cut-off answer: report it.
+      // Any other unclosed brace is prose ("a lone { here") and must not hide an answer after it.
+      if (/^\{\s*["}]/.test(source.slice(start))) {
+        error ??= 'reply has a JSON object that never closes (unbalanced braces)'
+        break
+      }
+      start = source.indexOf('{', start + 1)
+      continue
     }
     try {
       values.push(JSON.parse(source.slice(start, end + 1)) as unknown)
