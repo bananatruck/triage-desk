@@ -26,10 +26,10 @@ export function normalize(text: string): string {
     : lines
   return stripped
     .join('\n')
-    .replace(/[‘’‛]/g, "'")
-    .replace(/[“”‟]/g, '"')
-    .replace(/[‐-―−]/g, '-')
-    .replace(/[​-‍﻿]/g, '')
+    .replace(/[\u2018\u2019\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201F]/g, '"')
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -42,7 +42,7 @@ const STOPWORDS = new Set(
 
 /** A deliberately light stemmer: plural "delays" and "jobs" match "delay" and "job". */
 export function stem(word: string): string {
-  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') && !/^\d+$/.test(word)) return word.slice(0, -1)
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') && !/^\d/.test(word)) return word.slice(0, -1)
   return word
 }
 

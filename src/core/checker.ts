@@ -51,7 +51,7 @@ function claimedNumbers(text: string): string[] {
   const prose = text
     .replace(/`[^`]*`/g, ' ')
     .replace(/#\d+/g, ' ')
-    .replace(/\blines?\s+\d+(\s*[-–]\s*\d+)?/gi, ' ')
+    .replace(/\blines?\s+\d+(\s*[-\u2013]\s*\d+)?/gi, ' ')
     .replace(/\S+\.(ts|js|tsx|jsx|md|json|py|rs|go)\b(:\d+(-\d+)?)?/g, ' ')
   return numbersIn(prose)
 }
