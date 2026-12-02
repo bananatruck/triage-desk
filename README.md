@@ -106,7 +106,7 @@ Checks, the same as CI:
 pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm smoke
 ```
 
-`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: keyboard-only run of sample #41, evidence dialog, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
+`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: keyboard-only run of sample #41, the status line announcing the claim the checker rejects, evidence dialog and focus returning to its button, visible focus on the file-loading labels, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
 Set `CHROMIUM_PATH` if Chromium is not found.
 
 ## Live mode and your key
