@@ -1,0 +1,593 @@
+import './style.css'
+import { HttpModelClient, ScriptedModelClient, type ModelClient } from '../core/model.ts'
+import { runTriage, type RunResult, type TriageNote } from '../core/pipeline.ts'
+import { evidenceLabel, renderMarkdown } from '../core/render.ts'
+import { describe, type TraceEvent } from '../core/trace.ts'
+import type { Claim, Evidence, Issue } from '../core/types.ts'
+import { SAMPLE_ISSUES, SAMPLE_SNAPSHOT, SCRIPTS } from '../samples/index.ts'
+import { append, clear, h, inlineCode } from './dom.ts'
+import { citedText, parseSavedRun, type SavedRun } from './saved.ts'
+
+const snapshot = SAMPLE_SNAPSHOT
+const CUSTOM = 'custom'
+/** Scripted runs are paced like a modest live endpoint so the trace can be followed as it fills in. */
+const SCRIPTED_RPM = 60
+
+interface State {
+  issue: number | typeof CUSTOM
+  mode: 'scripted' | 'live'
+  controller: AbortController | undefined
+  events: TraceEvent[]
+  selected: number
+  follow: boolean
+  result: RunResult | undefined
+  replayTimer: number | undefined
+}
+
+const state: State = { issue: 41, mode: 'scripted', controller: undefined, events: [], selected: -1, follow: true, result: undefined, replayTimer: undefined }
+
+// ---------- layout ----------
+
+const banner = h('p', { class: 'banner', role: 'note' })
+const status = h('p', { class: 'status', role: 'status', 'aria-live': 'polite' }, 'Ready. Pick an issue and press Run.')
+
+const issueList = h('div', { class: 'issue-list', role: 'radiogroup', 'aria-labelledby': 'issue-legend' })
+const issuePreview = h('div', { class: 'issue-preview' })
+const customTitle = h('input', { id: 'custom-title', type: 'text', maxlength: 300, autocomplete: 'off' })
+const customBody = h('textarea', { id: 'custom-body', rows: 5, maxlength: 20000 })
+const customFields = h(
+  'div',
+  { class: 'custom', hidden: true },
+  h('label', { for: 'custom-title' }, 'Title'),
+  customTitle,
+  h('label', { for: 'custom-body' }, 'Body'),
+  customBody,
+  h('p', { class: 'hint' }, 'Your own issue needs a live run: scripted replies exist only for the three samples.'),
+)
+
+const modeScripted = h('input', { type: 'radio', name: 'mode', id: 'mode-scripted', value: 'scripted', checked: true })
+const modeLive = h('input', { type: 'radio', name: 'mode', id: 'mode-live', value: 'live' })
+const baseUrl = h('input', { id: 'base-url', type: 'url', value: 'https://api.openai.com/v1', autocomplete: 'off', spellcheck: 'false' })
+const modelName = h('input', { id: 'model', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'the model name your endpoint expects' })
+const apiKey = h('input', { id: 'api-key', type: 'password', autocomplete: 'off', spellcheck: 'false' })
+const liveFields = h(
+  'div',
+  { class: 'live', hidden: true },
+  h('label', { for: 'base-url' }, 'Endpoint (OpenAI-compatible chat completions)'),
+  baseUrl,
+  h('label', { for: 'model' }, 'Model'),
+  modelName,
+  h('label', { for: 'api-key' }, 'API key'),
+  apiKey,
+  h(
+    'p',
+    { class: 'hint' },
+    'The key stays in this tab\'s memory. It is sent only in the Authorization header of requests to the endpoint above, and is gone when you reload. The endpoint must allow requests from a browser.',
+  ),
+)
+
+const runButton = h('button', { type: 'button', class: 'primary', id: 'run' }, 'Run triage')
+const cancelButton = h('button', { type: 'button', id: 'cancel', disabled: true }, 'Cancel')
+const loadInput = h('input', { type: 'file', id: 'load-run', accept: 'application/json,.json', class: 'visually-hidden' })
+
+const noteEl = h('section', { id: 'note', class: 'panel note', 'aria-labelledby': 'note-heading', tabindex: -1 })
+const traceList = h('ol', { class: 'trace-list', 'aria-label': 'Trace events' })
+const traceDetail = h('div', { class: 'trace-detail', 'aria-live': 'polite' })
+const prevButton = h('button', { type: 'button', disabled: true, 'aria-label': 'Previous event' }, 'Previous')
+const nextButton = h('button', { type: 'button', disabled: true, 'aria-label': 'Next event' }, 'Next')
+const replayButton = h('button', { type: 'button', disabled: true }, 'Replay')
+const downloadButton = h('button', { type: 'button', disabled: true }, 'Download run')
+const tracePosition = h('span', { class: 'position' })
+
+const dialog = h('dialog', { class: 'evidence', 'aria-labelledby': 'evidence-title' })
+
+const app = document.getElementById('app')!
+append(app, [
+  h(
+    'header',
+    { class: 'top' },
+    h('h1', {}, 'Triage Desk'),
+    h('p', { class: 'tagline' }, 'Issue triage that shows its work. Every claim links to the lines or the issue it rests on, and a checker removes any claim its evidence does not support.'),
+    banner,
+  ),
+  h(
+    'main',
+    { class: 'grid' },
+    h(
+      'section',
+      { class: 'panel controls', 'aria-labelledby': 'controls-heading' },
+      h('h2', { id: 'controls-heading' }, '1. Issue and mode'),
+      h('fieldset', {}, h('legend', { id: 'issue-legend' }, `New issue for ${snapshot.name}`), issueList, customFields),
+      issuePreview,
+      h(
+        'fieldset',
+        {},
+        h('legend', {}, 'Model'),
+        h('div', { class: 'radio' }, modeScripted, h('label', { for: 'mode-scripted' }, 'Scripted sample (no key; replies written by hand)')),
+        h('div', { class: 'radio' }, modeLive, h('label', { for: 'mode-live' }, 'Live (your own key)')),
+        liveFields,
+      ),
+      h('div', { class: 'actions' }, runButton, cancelButton),
+      status,
+      h('p', { class: 'hint' }, h('label', { for: 'load-run', class: 'link-like' }, 'Open a saved run'), loadInput),
+    ),
+    noteEl,
+    h(
+      'section',
+      { class: 'panel trace', 'aria-labelledby': 'trace-heading' },
+      h('h2', { id: 'trace-heading' }, '3. Run trace'),
+      h('div', { class: 'trace-controls' }, prevButton, nextButton, replayButton, downloadButton, tracePosition),
+      traceList,
+      traceDetail,
+    ),
+  ),
+  h(
+    'footer',
+    {},
+    h(
+      'p',
+      {},
+      'The checker verifies that each quote is at the cited place and that the code names and numbers a claim mentions appear in what it cites. It does not prove that a claim\'s reasoning is right. ',
+      h('a', { href: 'https://github.com/bananatruck/triage-desk' }, 'Source, tests and limits'),
+      '.',
+    ),
+  ),
+  dialog,
+])
+
+// ---------- issue picker ----------
+
+function selectedIssue(): Issue | undefined {
+  if (state.issue !== CUSTOM) return SAMPLE_ISSUES.find((i) => i.number === state.issue)
+  const title = customTitle.value.trim()
+  if (!title) return undefined
+  const number = Math.max(...snapshot.issues.map((i) => i.number), ...SAMPLE_ISSUES.map((i) => i.number)) + 1
+  return { number, title, body: customBody.value, state: 'open', labels: [] }
+}
+
+function renderIssuePicker(): void {
+  clear(issueList)
+  const options: { value: number | typeof CUSTOM; label: string }[] = [
+    ...SAMPLE_ISSUES.map((i) => ({ value: i.number, label: `#${i.number} ${i.title}` })),
+    { value: CUSTOM, label: 'Write your own (live only)' },
+  ]
+  for (const o of options) {
+    const id = `issue-${o.value}`
+    const input = h('input', { type: 'radio', name: 'issue', id, value: String(o.value), checked: state.issue === o.value })
+    input.addEventListener('change', () => {
+      state.issue = o.value
+      renderIssuePreview()
+      updateBanner()
+    })
+    issueList.append(h('div', { class: 'radio' }, input, h('label', { for: id }, o.label)))
+  }
+  renderIssuePreview()
+}
+
+function renderIssuePreview(): void {
+  clear(issuePreview)
+  customFields.hidden = state.issue !== CUSTOM
+  const issue = state.issue === CUSTOM ? undefined : selectedIssue()
+  if (issue) append(issuePreview, [h('h3', {}, `#${issue.number} ${issue.title}`), h('p', {}, ...inlineCode(issue.body))])
+}
+
+function updateMode(): void {
+  state.mode = modeLive.checked ? 'live' : 'scripted'
+  liveFields.hidden = state.mode !== 'live'
+  updateBanner()
+}
+modeScripted.addEventListener('change', updateMode)
+modeLive.addEventListener('change', updateMode)
+
+function updateBanner(): void {
+  const synthetic = `The repository ${snapshot.name} and its issues are synthetic sample data.`
+  banner.className = state.mode === 'scripted' ? 'banner scripted' : 'banner live'
+  banner.textContent =
+    state.mode === 'scripted'
+      ? `Scripted sample: the model replies are written by hand and replayed through the real pipeline (retrieval, tools, schema checks, retries and the evidence checker all run for real). No model is called. ${synthetic}`
+      : `Live: replies come from the model you name, using your key. ${synthetic}`
+}
+
+// ---------- running ----------
+
+function makeModel(issue: Issue): ModelClient | string {
+  if (state.mode === 'scripted') {
+    const script = SCRIPTS[issue.number]
+    return script && state.issue !== CUSTOM ? new ScriptedModelClient(script) : 'Scripted replies exist only for the three sample issues. Choose Live to triage your own issue.'
+  }
+  try {
+    return new HttpModelClient({ baseUrl: baseUrl.value.trim(), apiKey: apiKey.value, model: modelName.value.trim() })
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err)
+  }
+}
+
+function setRunning(running: boolean): void {
+  runButton.disabled = running
+  cancelButton.disabled = !running
+  for (const el of document.querySelectorAll<HTMLInputElement>('.controls input, .controls textarea')) el.disabled = running
+}
+
+async function run(): Promise<void> {
+  stopReplay()
+  const issue = selectedIssue()
+  if (!issue) {
+    status.textContent = 'Write a title for your issue first.'
+    customTitle.focus()
+    return
+  }
+  const model = makeModel(issue)
+  if (typeof model === 'string') {
+    status.textContent = model
+    return
+  }
+  state.events = []
+  state.selected = -1
+  state.follow = true
+  state.result = undefined
+  clear(traceList)
+  clear(traceDetail)
+  renderNotePlaceholder('Running...')
+  const controller = new AbortController()
+  state.controller = controller
+  setRunning(true)
+  status.textContent = `Running triage of #${issue.number}...`
+  const result = await runTriage({
+    snapshot,
+    issue,
+    model,
+    signal: controller.signal,
+    ...(state.mode === 'scripted' ? { ratePerMinute: SCRIPTED_RPM } : {}),
+    onEvent: (e) => addEvent(e),
+  })
+  state.controller = undefined
+  setRunning(false)
+  finish({ version: 1, result })
+}
+
+function finish(saved: SavedRun): void {
+  state.result = saved.result
+  downloadButton.disabled = false
+  if (saved.result.ok) {
+    renderNote(saved.result.note)
+    const n = saved.result.note
+    status.textContent = `Done: ${n.findings.length} verified findings; ${n.sentBack.length} ${n.sentBack.length === 1 ? 'claim' : 'claims'} sent back by the checker, ${n.rejected.length} dropped; ${saved.result.trace.events.length} trace events.`
+  } else {
+    renderFailure(saved.result)
+    status.textContent = `The run failed: ${saved.result.error.message}`
+  }
+  updateTraceControls()
+}
+
+runButton.addEventListener('click', () => void run())
+cancelButton.addEventListener('click', () => state.controller?.abort())
+
+// ---------- trace ----------
+
+const TYPE_LABEL: Record<TraceEvent['type'], string> = {
+  'run.start': 'run',
+  'run.end': 'run',
+  'step.start': 'step',
+  'step.skip': 'step',
+  'step.end': 'step',
+  'rate.wait': 'rate',
+  'model.request': 'model',
+  'model.reply': 'model',
+  'model.retry': 'retry',
+  'reply.rejected': 'schema',
+  'tool.call': 'tool',
+  'tool.result': 'tool',
+  check: 'check',
+  'check.reply': 'check',
+  feedback: 'feedback',
+}
+
+function eventTone(e: TraceEvent): string {
+  if (e.type === 'check' || e.type === 'check.reply') return e.ok ? 'good' : 'bad'
+  if (e.type === 'reply.rejected' || (e.type === 'run.end' && !e.ok)) return 'bad'
+  if (e.type === 'model.retry' || e.type === 'rate.wait' || e.type === 'feedback') return 'warn'
+  if (e.type === 'tool.result' && !e.ok) return 'warn'
+  return 'plain'
+}
+
+function addEvent(e: TraceEvent): void {
+  state.events.push(e)
+  const index = state.events.length - 1
+  const button = h(
+    'button',
+    { type: 'button', class: `event ${eventTone(e)}`, 'data-index': index },
+    h('span', { class: 'time' }, `${(e.t / 1000).toFixed(1)}s`),
+    h('span', { class: 'tag' }, TYPE_LABEL[e.type]),
+    h('span', { class: 'text' }, describe(e)),
+  )
+  button.addEventListener('click', () => {
+    state.follow = false
+    select(index)
+  })
+  traceList.append(h('li', {}, button))
+  if (state.follow) select(index)
+}
+
+function select(index: number): void {
+  if (index < 0 || index >= state.events.length) return
+  state.selected = index
+  for (const b of traceList.querySelectorAll('button.event')) b.setAttribute('aria-current', String(Number((b as HTMLElement).dataset.index) === index))
+  const current = traceList.querySelector<HTMLElement>(`button[data-index="${index}"]`)
+  current?.scrollIntoView({ block: 'nearest' })
+  renderDetail(state.events[index]!)
+  updateTraceControls()
+}
+
+function renderDetail(e: TraceEvent): void {
+  clear(traceDetail)
+  traceDetail.append(h('h3', {}, `Event ${e.seq}: ${e.type}`))
+  if (e.type === 'model.reply') {
+    const first = state.events[0]
+    const label = first?.type === 'run.start' && first.mode === 'scripted' ? 'Scripted reply (written by hand, not by a model)' : 'Model reply'
+    traceDetail.append(h('p', { class: 'hint' }, label), h('pre', {}, prettyJson(e.text)))
+  } else if (e.type === 'tool.result') traceDetail.append(h('pre', {}, e.text))
+  else if (e.type === 'reply.rejected') traceDetail.append(h('ul', {}, e.errors.map((x) => h('li', {}, x))))
+  else if (e.type === 'check') {
+    traceDetail.append(claimView(e.claim, e.ok ? 'verified' : 'rejected'))
+    if (!e.ok) traceDetail.append(h('ul', { class: 'reasons' }, e.reasons.map((r) => h('li', {}, r))))
+  } else if (e.type === 'feedback') traceDetail.append(h('pre', {}, e.message))
+  else {
+    const { seq, t, type, ...rest } = e
+
+    traceDetail.append(h('pre', {}, JSON.stringify(rest, null, 2)))
+  }
+}
+
+function prettyJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    return text
+  }
+}
+
+function updateTraceControls(): void {
+  const n = state.events.length
+  prevButton.disabled = state.selected <= 0
+  nextButton.disabled = state.selected >= n - 1
+  replayButton.disabled = n === 0 || state.controller !== undefined
+  tracePosition.textContent = n === 0 ? '' : `${state.selected + 1} of ${n}`
+}
+
+prevButton.addEventListener('click', () => {
+  state.follow = false
+  select(state.selected - 1)
+})
+nextButton.addEventListener('click', () => {
+  state.follow = false
+  select(state.selected + 1)
+})
+traceList.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return
+  ev.preventDefault()
+  state.follow = false
+  select(state.selected + (ev.key === 'ArrowDown' ? 1 : -1))
+  traceList.querySelector<HTMLElement>(`button[data-index="${state.selected}"]`)?.focus()
+})
+
+function stopReplay(): void {
+  if (state.replayTimer !== undefined) window.clearInterval(state.replayTimer)
+  state.replayTimer = undefined
+  replayButton.textContent = 'Replay'
+}
+
+replayButton.addEventListener('click', () => {
+  if (state.replayTimer !== undefined) return stopReplay()
+  state.follow = false
+  select(0)
+  replayButton.textContent = 'Stop replay'
+  state.replayTimer = window.setInterval(() => {
+    if (state.selected >= state.events.length - 1) return stopReplay()
+    select(state.selected + 1)
+  }, 450)
+})
+
+downloadButton.addEventListener('click', () => {
+  if (!state.result) return
+  const saved: SavedRun = { version: 1, result: state.result }
+  const blob = new Blob([JSON.stringify(saved, null, 1)], { type: 'application/json' })
+  const a = h('a', { href: URL.createObjectURL(blob), download: `triage-run-${state.events[0]?.type === 'run.start' ? state.events[0].issue : 'x'}.json` })
+  a.click()
+  URL.revokeObjectURL(a.href)
+})
+
+loadInput.addEventListener('change', async () => {
+  const file = loadInput.files?.[0]
+  if (!file) return
+  const parsed = parseSavedRun(await file.text())
+  loadInput.value = ''
+  if (typeof parsed === 'string') {
+    status.textContent = `Could not open that file: ${parsed}`
+    return
+  }
+  stopReplay()
+  state.events = []
+  state.selected = -1
+  state.follow = false
+  clear(traceList)
+  for (const e of parsed.result.trace.events) addEvent(e)
+  select(0)
+  finish(parsed)
+  status.textContent = `Opened a saved run (${parsed.result.trace.events.length} events). ${status.textContent}`
+})
+
+// ---------- note ----------
+
+function renderNotePlaceholder(text: string): void {
+  clear(noteEl)
+  append(noteEl, [h('h2', { id: 'note-heading' }, '2. Triage note'), h('p', { class: 'empty' }, text)])
+}
+
+function evidenceButton(ev: Evidence, claim: Claim): HTMLButtonElement {
+  return h('button', { type: 'button', class: 'evidence-link', 'aria-label': `Show evidence ${evidenceLabel(ev)} for claim ${claim.id}` }, evidenceLabel(ev))
+}
+
+function claimView(claim: Claim, verdict: 'verified' | 'rejected'): HTMLElement {
+  const buttons = claim.evidence.map((ev) => {
+    const b = evidenceButton(ev, claim)
+    b.addEventListener('click', () => openEvidence(ev, claim))
+    return b
+  })
+  return h(
+    'div',
+    { class: `claim ${verdict}`, id: `claim-${claim.id}` },
+    h('span', { class: 'badge' }, verdict === 'verified' ? 'checked' : 'rejected'),
+    h('strong', { class: 'cid' }, claim.id),
+    h('span', { class: 'ctext' }, ...inlineCode(claim.text)),
+    h('span', { class: 'refs' }, buttons),
+  )
+}
+
+function replyView(reply: string, note: TriageNote): HTMLElement {
+  const ids = new Map([...note.findings, ...note.duplicates.flatMap((d) => (d.claim ? [d.claim] : []))].map((c) => [c.id, c]))
+  const parts = reply.split(/(\[[A-Za-z][A-Za-z0-9_-]*\])/g).flatMap((part) => {
+    const m = /^\[([A-Za-z][A-Za-z0-9_-]*)\]$/.exec(part)
+    if (m && ids.has(m[1]!)) {
+      const link = h('a', { href: `#claim-${m[1]}`, class: 'marker' }, part)
+      return [link]
+    }
+    return inlineCode(part)
+  })
+  return h('blockquote', { class: 'reply' }, ...parts)
+}
+
+function renderNote(note: TriageNote): void {
+  clear(noteEl)
+  const c = note.classification
+  const copy = h('button', { type: 'button' }, 'Copy as Markdown')
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(renderMarkdown(note))
+      status.textContent = 'Copied the note as Markdown.'
+    } catch {
+      status.textContent = 'Copying was blocked by the browser.'
+    }
+  })
+  append(noteEl, [
+    h('h2', { id: 'note-heading' }, `2. Triage note for #${note.issue.number}`),
+    note.mode === 'scripted' ? h('p', { class: 'flag scripted' }, 'Scripted sample: these replies were written by hand, not by a model.') : h('p', { class: 'flag live' }, `Live run: ${note.modelLabel}`),
+    h(
+      'dl',
+      { class: 'facts' },
+      h('dt', {}, 'Kind'),
+      h('dd', {}, c.kind),
+      h('dt', {}, 'Component'),
+      h('dd', {}, c.component),
+      h('dt', {}, 'Labels'),
+      h('dd', {}, note.labels.map((l) => h('span', { class: 'label' }, l))),
+    ),
+    h('p', {}, c.summary),
+    h('h3', {}, 'Findings'),
+    note.findings.length > 0 ? h('div', { class: 'claims' }, note.findings.map((f) => claimView(f, 'verified'))) : h('p', { class: 'empty' }, 'No finding survived the checker.'),
+    h('h3', {}, 'Earlier issues'),
+    note.duplicates.length === 0
+      ? h('p', { class: 'empty' }, 'None considered.')
+      : h(
+          'ul',
+          { class: 'dups' },
+          note.duplicates.map((d) =>
+            h('li', {}, h('span', { class: `verdict ${d.verdict}` }, d.verdict), ` #${d.number} (${d.state}) ${d.title}`, d.claim ? claimView(d.claim, 'verified') : null),
+          ),
+        ),
+    h('h3', {}, 'Draft first reply'),
+    note.replyProblems.length > 0 ? h('div', { class: 'warning', role: 'alert' }, h('strong', {}, 'Do not post as is. '), note.replyProblems.join('; ')) : null,
+    replyView(note.reply, note),
+    h('h3', {}, 'What the checker caught'),
+    note.sentBack.length === 0 && note.rejected.length === 0
+      ? h('p', { class: 'empty' }, 'Every claim passed the checker on the first try.')
+      : null,
+    note.sentBack.length > 0
+      ? h(
+          'details',
+          { class: 'rejected', open: true },
+          h('summary', {}, `Sent back to the model (${note.sentBack.length})`),
+          note.sentBack.map((r) => h('div', {}, claimView(r.claim, 'rejected'), h('ul', { class: 'reasons' }, r.reasons.map((x) => h('li', {}, x))))),
+        )
+      : null,
+    note.rejected.length > 0
+      ? h(
+          'details',
+          { class: 'rejected', open: true },
+          h('summary', {}, `Still wrong after revision, dropped (${note.rejected.length})`),
+          note.rejected.map((r) => h('div', {}, claimView(r.claim, 'rejected'), h('ul', { class: 'reasons' }, r.reasons.map((x) => h('li', {}, x))))),
+        )
+      : null,
+    h('div', { class: 'actions' }, copy),
+  ])
+}
+
+function renderFailure(result: Extract<RunResult, { ok: false }>): void {
+  clear(noteEl)
+  append(noteEl, [
+    h('h2', { id: 'note-heading' }, '2. Triage note'),
+    h(
+      'div',
+      { class: 'warning', role: 'alert' },
+      h('strong', {}, `${result.error.name}${result.error.step ? ` in ${result.error.step}` : ''}: `),
+      result.error.message,
+      result.error.details ? h('ul', {}, result.error.details.map((d) => h('li', {}, d))) : null,
+    ),
+    h('p', {}, 'No note was produced. The trace shows every step up to the failure.'),
+  ])
+}
+
+// ---------- evidence viewer ----------
+
+function openEvidence(ev: Evidence, claim: Claim): void {
+  clear(dialog)
+  const close = h('button', { type: 'button', class: 'close' }, 'Close')
+  close.addEventListener('click', () => dialog.close())
+  const title = h('h2', { id: 'evidence-title' }, `${claim.id}: ${evidenceLabel(ev)}`)
+  const body = h('div', { class: 'evidence-body' })
+  // A saved run from another repository cannot be looked up in this page's snapshot.
+  const sameRepo = !state.result?.ok || state.result.note.snapshot.name === snapshot.name
+  const cited = sameRepo ? citedText(ev, snapshot, state.result?.ok ? state.result.note.issue : currentIssue()) : undefined
+  if (!cited) {
+    body.append(h('p', {}, 'The cited text is not available in this page.'), h('p', {}, 'Quote: ', h('mark', {}, ev.quote)))
+  } else if (cited.kind === 'file') {
+    const table = h('table', { class: 'code' }, h('caption', { class: 'visually-hidden' }, `${ev.kind === 'file' ? ev.path : ''} with the cited lines highlighted`))
+    for (const line of cited.lines) {
+      table.append(
+        h('tr', { class: line.cited ? 'cited' : '' }, h('th', { scope: 'row' }, String(line.number)), h('td', {}, line.marked ? markQuote(line.text, line.marked) : line.text || ' ')),
+      )
+    }
+    body.append(table)
+  } else {
+    body.append(h('h3', {}, cited.title), h('p', { class: 'issue-body' }, ...markAll(cited.body, ev.quote)))
+  }
+  append(dialog, [h('div', { class: 'dialog-head' }, title, close), h('p', { class: 'ctext' }, ...inlineCode(claim.text)), body])
+  dialog.showModal()
+  dialog.querySelector<HTMLElement>('tr.cited')?.scrollIntoView({ block: 'center' })
+}
+
+/** The issue of the run on screen, read from its first trace event. */
+function currentIssue(): Issue | undefined {
+  const first = state.events[0]
+  if (first?.type !== 'run.start') return undefined
+  return SAMPLE_ISSUES.find((i) => i.number === first.issue) ?? selectedIssue()
+}
+
+function markQuote(text: string, range: [number, number]): Node[] {
+  return [document.createTextNode(text.slice(0, range[0])), h('mark', {}, text.slice(range[0], range[1])), document.createTextNode(text.slice(range[1]))]
+}
+
+function markAll(text: string, quote: string): Node[] {
+  const i = text.indexOf(quote)
+  if (i === -1) return [document.createTextNode(text)]
+  return markQuote(text, [i, i + quote.length])
+}
+
+dialog.addEventListener('click', (e) => {
+  if (e.target === dialog) dialog.close()
+})
+
+// ---------- start ----------
+
+renderIssuePicker()
+updateMode()
+renderNotePlaceholder('Press Run triage to produce a note. Each claim in it will link to its evidence.')
