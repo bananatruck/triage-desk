@@ -49,6 +49,11 @@ export function renderMarkdown(note: TriageNote): string {
     out.push('')
   }
   out.push(...note.reply.split('\n').map((l) => `> ${l}`))
+  if (note.sentBack.length > 0) {
+    out.push('')
+    out.push('### Sent back by the checker during the run')
+    for (const r of note.sentBack) out.push(`- ${r.step} ${r.claim.id}: ${r.claim.text} (${r.reasons.join('; ')})`)
+  }
   if (note.rejected.length > 0) {
     out.push('')
     out.push('### Rejected by the checker (not used above)')

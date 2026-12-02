@@ -58,6 +58,9 @@ export interface TriageNote {
   reply: string
   /** Empty when the reply passed the reply checker; otherwise why it should not be posted as is. */
   replyProblems: string[]
+  /** Claims the checker rejected and sent back to the model during the run (the model then fixed or dropped them). */
+  sentBack: RejectedClaim[]
+  /** Claims still rejected after the last revision; they are not used anywhere in the note. */
   rejected: RejectedClaim[]
 }
 
@@ -104,6 +107,7 @@ export async function runTriage(opts: RunOptions): Promise<RunResult> {
   const index = buildIndex(snapshot)
   const checkCtx: CheckContext = { snapshot, issue }
   const rejected: RejectedClaim[] = []
+  const sentBack: RejectedClaim[] = []
   const usedIds = new Set<string>()
 
   recorder.emit({ type: 'run.start', mode: model.kind, label: model.label, issue: issue.number, snapshot: snapshot.name, synthetic: snapshot.synthetic })
@@ -122,6 +126,7 @@ export async function runTriage(opts: RunOptions): Promise<RunResult> {
         for (const c of claims) usedIds.add(c.id)
         return { value, verified }
       }
+      for (const b of bad) sentBack.push({ step, ...b })
       value = await session.revise(claimFeedback(bad))
     }
   }
@@ -248,6 +253,7 @@ export async function runTriage(opts: RunOptions): Promise<RunResult> {
         labels: drafted.labels,
         reply: drafted.reply,
         replyProblems,
+        sentBack,
         rejected,
       },
     }

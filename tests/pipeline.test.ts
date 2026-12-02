@@ -42,6 +42,7 @@ describe('scripted sample #41', () => {
     ])
     expect(note.labels).toEqual(['bug', 'scheduler', 'duplicate'])
     expect(note.replyProblems).toEqual([])
+    expect(note.sentBack.map((r) => `${r.step}:${r.claim.id}:${r.claim.text}`)).toEqual(['investigate:F3:`schedule` clamps long delays to `MAX_DELAY`.'])
     expect(note.rejected).toEqual([])
   })
 
@@ -150,6 +151,7 @@ describe('failure handling', () => {
     if (!result.ok) throw new Error(result.error.message)
     expect(result.note.findings.map((f) => f.id)).toEqual(['F2'])
     expect(result.note.rejected.map((r) => `${r.step}:${r.claim.id}`)).toEqual(['investigate:F1', 'duplicates:D1'])
+    expect(result.note.sentBack.map((r) => `${r.step}:${r.claim.id}`)).toEqual(['investigate:F1', 'duplicates:D1'])
     // The duplicate verdict rested on a rejected claim, so it is not reported.
     expect(result.note.duplicates).toEqual([])
     expect(result.note.replyProblems).toEqual(['reply names issue #1, but no claim it cites is about #1'])
