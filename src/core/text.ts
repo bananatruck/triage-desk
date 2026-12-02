@@ -1,0 +1,70 @@
+// Text helpers shared by retrieval, tools and the evidence checker.
+
+/** Splits text into lines the way an editor numbers them (line 1 is index 0). */
+export function splitLines(text: string): string[] {
+  const lines = text.split(/\r?\n/)
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+  return lines
+}
+
+/** Renders lines with their numbers, the format every tool uses, e.g. "  18 | const x = 1". */
+export function numbered(lines: string[], firstLine: number): string {
+  const width = String(firstLine + lines.length - 1).length
+  return lines.map((l, i) => `${String(firstLine + i).padStart(width + 2)} | ${l}`).join('\n')
+}
+
+const LINE_NUMBER_PREFIX = /^\s*\d+\s*\|\s?/
+
+/**
+ * Normalises text for quote matching: drops the line-number prefix a quote copied from a tool result
+ * may carry, unifies quote characters and dashes, and collapses all whitespace to single spaces.
+ */
+export function normalize(text: string): string {
+  const lines = text.split(/\r?\n/)
+  const stripped = lines.every((l) => l.trim() === '' || LINE_NUMBER_PREFIX.test(l))
+    ? lines.map((l) => l.replace(LINE_NUMBER_PREFIX, ''))
+    : lines
+  return stripped
+    .join('\n')
+    .replace(/[‘’‛]/g, "'")
+    .replace(/[“”‟]/g, '"')
+    .replace(/[‐-―−]/g, '-')
+    .replace(/[​-‍﻿]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+const STOPWORDS = new Set(
+  'a an and are as at be but by can do does for from has have how i if in into is it its me my no not of on or so that the their then there these this to up was we what when which with you your'.split(
+    ' ',
+  ),
+)
+
+/** A deliberately light stemmer: plural "delays" and "jobs" match "delay" and "job". */
+export function stem(word: string): string {
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') && !/^\d+$/.test(word)) return word.slice(0, -1)
+  return word
+}
+
+/** Lowercased search terms: identifiers are split on camelCase and snake_case, and the whole identifier is kept too. */
+export function tokenize(text: string): string[] {
+  const out: string[] = []
+  for (const raw of text.match(/[A-Za-z_][A-Za-z0-9_]*|\d+/g) ?? []) {
+    const parts = raw
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .split(/[\s_]+/)
+      .map((p) => p.toLowerCase())
+      .filter((p) => p.length > 1 && !STOPWORDS.has(p))
+      .map(stem)
+    out.push(...parts)
+    const whole = raw.toLowerCase()
+    if (parts.length > 1 && !STOPWORDS.has(whole)) out.push(whole)
+  }
+  return out
+}
+
+/** Numbers as written in prose or code, with digit separators removed: "30_000" and "30,000" both give "30000". */
+export function numbersIn(text: string): string[] {
+  return (text.match(/\d[\d_,]*(?:\.\d+)*/g) ?? []).map((n) => n.replace(/[_,]/g, '').replace(/\.$/, ''))
+}
