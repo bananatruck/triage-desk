@@ -33,6 +33,12 @@ describe('render', () => {
     expect(evidenceLabel({ kind: 'file', path: 'a.ts', startLine: 4, endLine: 4, quote: 'q' })).toBe('a.ts:4')
   })
 
+  it('encodes each part of a file path in a link, so #, ?, % and spaces stay part of the path', () => {
+    const note = { snapshot: { name: 'r', synthetic: false, blobUrl: 'https://github.com/o/r/blob/abc' } }
+    const ev = { kind: 'file' as const, path: 'docs/a#b?c%d e.md', startLine: 2, endLine: 3, quote: 'q' }
+    expect(evidenceHref(ev, note)).toBe('https://github.com/o/r/blob/abc/docs/a%23b%3Fc%25d%20e.md#L2-L3')
+  })
+
   it('describes every trace event in one line', async () => {
     const { lines } = await note41()
     expect(lines[0]).toBe('run started: issue #41 on ferryq (synthetic), SCRIPTED replies: scripted sample (replies written by hand)')
