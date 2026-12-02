@@ -72,6 +72,13 @@ describe('checkClaim', () => {
     ])
   })
 
+  it('does not read two numbers in a list such as f(1,2) as the number 12', () => {
+    const snap = tinySnapshot({ files: [{ path: 'p.ts', text: 'export const pair = point(1,2)\n' }] })
+    const at = { ...ctx, snapshot: snap }
+    expect(checkClaim(claim('pair puts y at 2.', fileEv(1, 1, 'pair = point(1,2)', 'p.ts')), at).ok).toBe(true)
+    expect(checkClaim(claim('pair is point 12.', fileEv(1, 1, 'pair = point(1,2)', 'p.ts')), at).reasons).toEqual(['claim states the number 12, which is not in the cited text'])
+  })
+
   it('does not treat line numbers, issue numbers or file names as stated numbers', () => {
     expect(checkClaim(claim('Lines 2-3 of src/a.ts call setTimeout.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).ok).toBe(true)
   })

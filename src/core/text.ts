@@ -69,7 +69,10 @@ export function tokenize(text: string): string[] {
   return out
 }
 
-/** Numbers as written in prose or code, with digit separators removed: "30_000" and "30,000" both give "30000". */
+/**
+ * Numbers as written in prose or code, with digit separators removed: "30_000" and "30,000" both give "30000".
+ * A comma counts as a separator only when exactly three digits follow it, so "f(1,2)" gives "1" and "2", not "12".
+ */
 export function numbersIn(text: string): string[] {
-  return (text.match(/\d[\d_,]*(?:\.\d+)*/g) ?? []).map((n) => n.replace(/[_,]/g, '').replace(/\.$/, ''))
+  return (text.match(/\d+(?:_\d+)*(?:,\d{3}(?!\d))*(?:\.\d+)*/g) ?? []).map((n) => n.replace(/[_,]/g, ''))
 }
