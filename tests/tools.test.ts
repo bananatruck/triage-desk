@@ -36,6 +36,11 @@ describe('tools', () => {
     expect(long.summary).toBe(`long.ts:10-${10 + MAX_READ_LINES - 1}`)
   })
 
+  it('read_file shows a CRLF file without carriage returns and with the same line numbers as LF', () => {
+    const snap = tinySnapshot({ files: [{ path: 'w.ts', text: 'one\r\ntwo\r\n' }] })
+    expect(runTool('read_file', { path: 'w.ts' }, { snapshot: snap, index: buildIndex(snap), issue: NEW_ISSUE }).text).toBe('w.ts lines 1-2 of 2\n  1 | one\n  2 | two')
+  })
+
   it('read_file reports unknown files with the list of files, and ranges past the end', () => {
     expect(runTool('read_file', { path: 'nope.ts' }, ctx)).toMatchObject({ ok: false, text: 'error: no file "nope.ts". Files: src/a.ts, README.md, long.ts' })
     expect(runTool('read_file', { path: 'src/a.ts', startLine: 9 }, ctx).text).toBe('error: src/a.ts has 4 lines; startLine 9 is past the end')

@@ -22,6 +22,13 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('MSG is set here.', fileEv(1, 1, decomposed, 'msg.ts')), { ...ctx, snapshot: snap }).ok).toBe(true)
   })
 
+  it('numbers and matches lines of a file with CRLF line endings the same as LF', () => {
+    const crlf = tinySnapshot({ files: [{ path: 'w.ts', text: 'const a = 1\r\nconst limit = 30_000\r\nexport { limit }\r\n' }] })
+    const at = { ...ctx, snapshot: crlf }
+    expect(checkClaim(claim('limit is 30000.', fileEv(2, 2, 'const limit = 30_000', 'w.ts')), at).ok).toBe(true)
+    expect(checkClaim(claim('x', fileEv(3, 4, 'export { limit }', 'w.ts')), at).reasons).toEqual(['w.ts: lines 3-4 are outside the file (3 lines)'])
+  })
+
   it('rejects a quote that is not in the cited lines, even if it is elsewhere in the file', () => {
     expect(checkClaim(claim('It calls setTimeout.', fileEv(1, 1, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
       'quote "return setTimeout(run, delayMs)" is not in src/a.ts lines 1-1',
