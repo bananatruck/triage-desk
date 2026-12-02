@@ -80,7 +80,8 @@ const issueLegend = h('legend', { id: 'issue-legend' })
 
 const noteEl = h('section', { id: 'note', class: 'panel note', 'aria-labelledby': 'note-heading', tabindex: -1 })
 const traceList = h('ol', { class: 'trace-list', 'aria-label': 'Trace events' })
-const traceDetail = h('div', { class: 'trace-detail', 'aria-live': 'polite' })
+// Not a live region: it is redrawn on every event of a run. The status line announces what matters.
+const traceDetail = h('div', { class: 'trace-detail' })
 const prevButton = h('button', { type: 'button', disabled: true, 'aria-label': 'Previous event' }, 'Previous')
 const nextButton = h('button', { type: 'button', disabled: true, 'aria-label': 'Next event' }, 'Next')
 const replayButton = h('button', { type: 'button', disabled: true }, 'Replay')
@@ -337,6 +338,9 @@ function addEvent(e: TraceEvent): void {
   })
   traceList.append(h('li', {}, button))
   if (state.follow) select(index)
+  if (state.controller && e.type === 'check' && !e.ok) {
+    status.textContent = `Running: claim ${e.claim.id} rejected by the checker (${e.reasons[0] ?? 'no reason given'}).`
+  }
 }
 
 function select(index: number): void {

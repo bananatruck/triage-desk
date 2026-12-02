@@ -27,6 +27,10 @@ async function scenario(page: Page, url: string, width: number): Promise<void> {
   // Keyboard only: focus the Run button and press Enter.
   await page.locator('#run').focus()
   await page.keyboard.press('Enter')
+  // The status line is the live region: it announces a claim the checker rejects while the run goes on.
+  await page.locator('.status', { hasText: 'rejected by the checker' }).waitFor({ timeout: 60_000 })
+  check(true, `${width}px: the status line announces a claim rejected by the checker during the run`)
+  check((await page.locator('.trace-detail[aria-live]').count()) === 0, `${width}px: the trace detail, redrawn on every event, is not a live region`)
   await page.locator('.status', { hasText: 'Done:' }).waitFor({ timeout: 60_000 })
   check((await page.locator('.status').innerText()).includes('4 verified findings; 1 claim sent back by the checker, 0 dropped'), `${width}px: sample #41 ends with 4 verified findings and 1 claim sent back`)
   check((await page.locator('.note .claim.verified').count()) === 5, `${width}px: 4 findings and 1 duplicate claim are shown as checked`)
