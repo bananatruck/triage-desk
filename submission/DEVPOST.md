@@ -1,6 +1,6 @@
 # Triage Desk - Devpost text
 
-Demo video: VIDEO_URL_PENDING
+Demo video: https://youtu.be/o_jJnRUlOY4
 
 ## Tagline
 
