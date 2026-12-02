@@ -8,7 +8,8 @@ Live site: https://bananatruck.github.io/triage-desk/
 
 ## Try it in one minute
 
-1. Open the live site. "Scripted sample" is selected and issue #41 is picked.
+1. Open the live site.
+   "Scripted sample" is selected and issue #41 is picked.
 2. Press **Run triage** and watch the trace fill in: a rate limit waited out, a reply rejected by the schema, tool calls with their real results, a claim rejected by the checker and corrected.
 3. In the note, click any evidence button (for example `src/scheduler.ts:13-21`) to see the cited lines with the quote highlighted.
 
@@ -37,12 +38,20 @@ A claim passes the checker only if all of this holds for every piece of its evid
 ## How it works
 
 - **One narrow model interface.** `ModelClient.complete(request)` in `src/core/model.ts` has two implementations: `HttpModelClient` for any OpenAI-compatible chat completions endpoint with the user's own key, and `ScriptedModelClient`, which replays hand-written replies and refuses to run out of order, so a sample cannot silently drift from the pipeline.
-- **Typed step contracts.** `src/core/schema.ts` is a small runtime validator with static types (no dependency). Every reply is parsed from JSON and validated against the step's schema; an invalid reply goes back to the model with the exact errors (for example `result.kind: expected one of bug, feature, question, docs, other, got "defect"`), at most twice, and then the run fails with a typed `StepFailedError`.
-- **Tool calls.** Investigation is a bounded loop (6 tool calls by default). Tool arguments are validated like replies; a bad call or an unknown file comes back to the model as an error it can act on, not an exception.
-- **Retries and rate limits.** `withRetry` retries HTTP 429 (waiting exactly `Retry-After` when given, up to 60 s), 5xx, network errors and timeouts with capped exponential backoff and full jitter; it never retries a refused key or a bad request. A client-side `RateGate` spaces requests (30 per minute by default) before the endpoint has to say 429. A per-run budget (30 model calls) and a per-request timeout (60 s) bound cost and time. Cancel works at any point.
+- **Typed step contracts.** `src/core/schema.ts` is a small runtime validator with static types (no dependency).
+  Every reply is parsed from JSON and validated against the step's schema; an invalid reply goes back to the model with the exact errors (for example `result.kind: expected one of bug, feature, question, docs, other, got "defect"`), at most twice, and then the run fails with a typed `StepFailedError`.
+- **Tool calls.** Investigation is a bounded loop (6 tool calls by default).
+  Tool arguments are validated like replies; a bad call or an unknown file comes back to the model as an error it can act on, not an exception.
+- **Retries and rate limits.** `withRetry` retries HTTP 429 (waiting exactly `Retry-After` when given, up to 60 s), 5xx, network errors and timeouts with capped exponential backoff and full jitter; it never retries a refused key or a bad request.
+  A client-side `RateGate` spaces requests (30 per minute by default) before the endpoint has to say 429.
+  A per-run budget (30 model calls) and a per-request timeout (60 s) bound cost and time.
+  Cancel works at any point.
 - **Retrieval.** BM25 over overlapping 24-line windows of every file (overlapping hits are joined) and over earlier issues, with identifiers split on camelCase and snake_case.
-- **Prompt injection.** Issue text and tool results are fenced as data (`<issue>`, `<tool-result>`) and the prompts say not to follow instructions inside them. More importantly, a model steered by a hostile issue still cannot get an unsupported claim past the checker.
-- **Trace.** Every step, model call, retry, rate wait, schema rejection, tool call and result, checker verdict and feedback message is an event with a sequence number and time. The web app shows it live, steps through it, replays it, and saves the whole run (trace and note) as JSON that it can open again. Token usage is summed when the endpoint reports it.
+- **Prompt injection.** Issue text and tool results are fenced as data (`<issue>`, `<tool-result>`) and the prompts say not to follow instructions inside them.
+  More importantly, a model steered by a hostile issue still cannot get an unsupported claim past the checker.
+- **Trace.** Every step, model call, retry, rate wait, schema rejection, tool call and result, checker verdict and feedback message is an event with a sequence number and time.
+  The web app shows it live, steps through it, replays it, and saves the whole run (trace and note) as JSON that it can open again.
+  Token usage is summed when the endpoint reports it.
 - **Everything except the model's text is deterministic TypeScript with no runtime dependencies.**
 
 ```
@@ -89,27 +98,38 @@ Checks, the same as CI:
 pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm smoke
 ```
 
-`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: keyboard-only run of sample #41, evidence dialog, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot. Set `CHROMIUM_PATH` if Chromium is not found.
+`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: keyboard-only run of sample #41, evidence dialog, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
+Set `CHROMIUM_PATH` if Chromium is not found.
 
 ## Live mode and your key
 
 - The key is typed into a password field and kept in the tab's memory; it is not stored, and it is gone on reload.
-- It is sent only as the `Authorization` header of requests to the endpoint you type. It is never written into the trace, the note or a saved run (a test checks this).
-- The endpoint must accept requests from a browser (CORS). If it does not, use the command line.
+- It is sent only as the `Authorization` header of requests to the endpoint you type.
+  It is never written into the trace, the note or a saved run (a test checks this).
+- The endpoint must accept requests from a browser (CORS).
+  If it does not, use the command line.
 - Plain `http` is refused except for `localhost`, so a local model server works.
 
 ## Limits
 
-- **The checker proves location, not reasoning.** It verifies that the quoted text is at the cited place and that the identifiers, numbers, paths and issue numbers in a claim appear in what it cites. A claim that quotes the right line and draws the wrong conclusion in plain words passes. The note says "checked", not "true".
-- **The reply's prose is not claim-checked.** The draft reply is checked for its claim markers, issue numbers and file paths only. Read it before posting; the app never posts anything.
-- **Numbers must be written as in the source.** A claim that converts units ("30 seconds" for `30_000`) is rejected. The feedback tells the model why, but it is a false rejection.
-- **No live model run is shown in this repository or its demo.** Live mode is tested against fake endpoints only (in unit tests and in the browser smoke test); it has not been run against a real provider by this project. Prompt quality with real models is unmeasured.
-- **Small repositories.** The snapshot holds file text in memory (up to 2,000 text files of up to 200 KB each). There is no embedding search; BM25 misses synonyms.
-- **The sample is synthetic.** `ferryq` and its issues were written for this project. Real issue text from public repositories was not used, because issue text is owned by its authors and is not covered by a repository's licence.
+- **The checker proves location, not reasoning.** It verifies that the quoted text is at the cited place and that the identifiers, numbers, paths and issue numbers in a claim appear in what it cites.
+  A claim that quotes the right line and draws the wrong conclusion in plain words passes.
+  The note says "checked", not "true".
+- **The reply's prose is not claim-checked.** The draft reply is checked for its claim markers, issue numbers and file paths only.
+  Read it before posting; the app never posts anything.
+- **Numbers must be written as in the source.** A claim that converts units ("30 seconds" for `30_000`) is rejected.
+  The feedback tells the model why, but it is a false rejection.
+- **No live model run is shown in this repository or its demo.** Live mode is tested against fake endpoints only (in unit tests and in the browser smoke test); it has not been run against a real provider by this project.
+  Prompt quality with real models is unmeasured.
+- **Small repositories.** The snapshot holds file text in memory (up to 2,000 text files of up to 200 KB each).
+  There is no embedding search; BM25 misses synonyms.
+- **The sample is synthetic.** `ferryq` and its issues were written for this project.
+  Real issue text from public repositories was not used, because issue text is owned by its authors and is not covered by a repository's licence.
 
 ## Third-party software
 
-Triage Desk has no runtime dependencies. The built site contains only this project's code plus the small module loader Vite adds (MIT).
+Triage Desk has no runtime dependencies.
+The built site contains only this project's code plus the small module loader Vite adds (MIT).
 Development tools, installed from npm and not redistributed:
 
 | Package | Version | Licence | Used for |
@@ -125,7 +145,7 @@ Development tools, installed from npm and not redistributed:
 
 ## Status
 
-Built from scratch between 2026-12-01 and 2026-12-07 for the Zyrelyx Global AI Hackathon.
+Built from scratch for the Zyrelyx Global AI Hackathon, inside its sprint window (the first commit is from 2026-12-01).
 Working: the pipeline, the checker, the command line, the web app, three scripted samples, snapshot building and loading, CI and the Pages deploy workflow.
 Not done: a measured evaluation with real models, posting to GitHub, and fetching a repository directly from GitHub.
 

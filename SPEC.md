@@ -15,9 +15,11 @@ They want a first pass (kind of issue, likely duplicates, labels, a first reply)
 2. Pick one of the sample issues filed against the bundled synthetic repository `ferryq`, or type a new issue.
 3. Pick a mode:
    - Scripted sample (default): the model replies were written by hand for this sample and are replayed by the same pipeline.
-     The banner says so on every screen. Retrieval, tool calls, schema validation, retries and the evidence checker are the real code.
+     The banner says so on every screen.
+     Retrieval, tool calls, schema validation, retries and the evidence checker are the real code.
    - Live: the user's own key for an OpenAI-compatible chat completions endpoint, held in memory in the tab and sent only to the endpoint the user typed.
-4. Press Run. The run trace fills in as it happens: steps, model replies, schema rejections, tool calls and results, retries, checker verdicts.
+4. Press Run.
+   The run trace fills in as it happens: steps, model replies, schema rejections, tool calls and results, retries, checker verdicts.
 5. Read the triage note: kind, component, labels, duplicate verdicts, findings and a draft first reply.
    Every claim shows a checked badge and links to its evidence; clicking it opens the cited lines or the earlier issue with the quote highlighted.
 6. Step through the trace with Previous and Next, or download it as JSON.
@@ -51,7 +53,8 @@ Every step's reply is parsed as JSON and validated; an invalid reply is sent bac
 - Unit tests for the schema validator, JSON extraction, tokenizer and BM25, every tool, every checker rule (one passing and one failing case each), retry policy with a fake clock (429 with and without `Retry-After`, 5xx, 401 not retried, timeout, budget), rate gate, step runner (schema retry, tool loop budget, feedback loop), note rendering and links.
 - Scripted end-to-end tests: each scripted sample runs through the full pipeline and the test pins the verified and rejected claims, so a change in the synthetic repository that breaks a citation fails the suite.
 - A drift test: every scripted reply is consumed in order and for the step it was written for, or the run fails.
-- Live client tested against a fake `fetch`: request shape, key header, error mapping. No real provider is called in tests.
+- Live client tested against a fake `fetch`: request shape, key header, error mapping.
+  No real provider is called in tests.
 - Browser smoke test (Playwright with a system Chromium) on the production build at 1440 and 390 pixels wide: run the sample, open an evidence link, step the trace, keyboard only.
 - CI: lint, type-check, tests, build, and the browser smoke test.
 
