@@ -152,6 +152,13 @@ describe('HttpModelClient', () => {
     await expect(c401.complete(req)).rejects.toMatchObject({ name: 'FatalModelError', status: 401, message: 'request refused (HTTP 401): invalid key' })
   })
 
+  it('removes the key from an error body that echoes it, so it cannot reach the trace, a saved run or the terminal', async () => {
+    const echo = new HttpModelClient({ ...base, fetch: fakeFetch(() => new Response('Incorrect API key provided: k-123. Check k-123.', { status: 401 })).fn })
+    await expect(echo.complete({ step: 'classify', messages: [] })).rejects.toMatchObject({
+      message: 'request refused (HTTP 401): Incorrect API key provided: [key removed]. Check [key removed].',
+    })
+  })
+
   it('treats a network failure and a reply without content as transient', async () => {
     const req = { step: 'classify' as const, messages: [] }
     const down = new HttpModelClient({ ...base, fetch: fakeFetch(() => Promise.reject(new TypeError('failed to fetch'))).fn })

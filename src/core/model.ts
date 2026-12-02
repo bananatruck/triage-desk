@@ -257,7 +257,8 @@ export class HttpModelClient implements ModelClient {
         const text = await res.text().catch(() => '')
         const halted = stopped()
         if (halted) throw halted
-        const detail = text.slice(0, 300)
+        // Some endpoints echo the key they were sent; it must not reach the error, and through it the trace.
+        const detail = text.split(this.opts.apiKey).join('[key removed]').slice(0, 300)
         throw new FatalModelError(`request refused (HTTP ${res.status})${detail ? `: ${detail}` : ''}`, res.status)
       }
       const body: unknown = await res.json().catch(() => undefined)
