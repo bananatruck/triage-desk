@@ -24,6 +24,16 @@ describe('extractJson', () => {
   it('passes over a lone brace in prose that is not the start of an object, to the answer after it', () => {
     expect(extractJson('A lone { brace in prose, then the answer:\n{"action": "final", "result": {}}')).toEqual({ ok: true, value: { action: 'final', result: {} } })
   })
+  it('skips many unclosed braces in one pass over the reply, not one pass per brace', () => {
+    // Scanning again from every brace is quadratic: 100,000 braces took over 10 seconds that way.
+    const reply = '{'.repeat(100_000) + '{"action": "final", "result": {}}'
+    const t = performance.now()
+    expect(extractJson(reply)).toEqual({ ok: true, value: { action: 'final', result: {} } })
+    expect(performance.now() - t).toBeLessThan(2000)
+  })
+  it('passes over a prose brace whose scan runs into a string, to an object that a fresh scan finds', () => {
+    expect(extractJson('Say "{ hi" then {"a": 1}')).toEqual({ ok: true, value: { a: 1 } })
+  })
   it('reports unbalanced braces', () => expect(extractJson('{"a": {"b": 1}')).toEqual({ ok: false, errors: ['reply has a JSON object that never closes (unbalanced braces)'] }))
   it('reports invalid JSON with the parser message', () => {
     const r = extractJson("{'a': 1}")
