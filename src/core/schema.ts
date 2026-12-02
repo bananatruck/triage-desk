@@ -134,7 +134,7 @@ export function obj<S extends Shape>(shape: S): Schema<ObjectOf<S>> {
       const errors: string[] = []
       for (const [key, schema] of Object.entries(shape)) {
         const child = path === '' ? key : `${path}.${key}`
-        if (!(key in record) || record[key] === undefined) {
+        if (!Object.hasOwn(record, key) || record[key] === undefined) {
           if (OPTIONAL in schema) continue
           errors.push(`${child}: required`)
           continue
@@ -144,7 +144,7 @@ export function obj<S extends Shape>(shape: S): Schema<ObjectOf<S>> {
         else errors.push(...r.errors)
       }
       for (const key of Object.keys(record)) {
-        if (!(key in shape)) errors.push(`${path === '' ? key : `${path}.${key}`}: unknown field`)
+        if (!Object.hasOwn(shape, key)) errors.push(`${path === '' ? key : `${path}.${key}`}: unknown field`)
       }
       return errors.length > 0 ? { ok: false, errors } : { ok: true, value: out as ObjectOf<S> }
     },
@@ -164,7 +164,8 @@ export function tagged<K extends string, B extends Record<string, Schema<unknown
       }
       const tag = (input as Record<string, unknown>)[key]
       const child = path === '' ? key : `${path}.${key}`
-      if (typeof tag !== 'string' || !(tag in branches)) {
+      // Own keys only: an inherited name such as "constructor" is an unknown tag, not a branch.
+      if (typeof tag !== 'string' || !Object.hasOwn(branches, tag)) {
         return { ok: false, errors: [`${child}: expected one of ${Object.keys(branches).join(', ')}, got ${JSON.stringify(tag)}`] }
       }
       return branches[tag]!.parse(input, path) as Result<Infer<B[keyof B]>>
