@@ -343,8 +343,13 @@ function select(index: number): void {
   if (index < 0 || index >= state.events.length) return
   state.selected = index
   for (const b of traceList.querySelectorAll('button.event')) b.setAttribute('aria-current', String(Number((b as HTMLElement).dataset.index) === index))
-  const current = traceList.querySelector<HTMLElement>(`button[data-index="${index}"]`)
-  current?.scrollIntoView({ block: 'nearest' })
+  const current = traceList.querySelector<HTMLElement>(`button[data-index="${index}"]`)?.parentElement
+  // Scroll only the list, never the page, so a running trace does not move the view.
+  if (current) {
+    const top = current.offsetTop - traceList.offsetTop
+    if (top < traceList.scrollTop) traceList.scrollTop = top
+    else if (top + current.offsetHeight > traceList.scrollTop + traceList.clientHeight) traceList.scrollTop = top + current.offsetHeight - traceList.clientHeight
+  }
   renderDetail(state.events[index]!)
   updateTraceControls()
 }
