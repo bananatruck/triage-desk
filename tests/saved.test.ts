@@ -16,10 +16,43 @@ describe('saved runs', () => {
     expect(parseSavedRun('nope')).toBe('it is not JSON')
     expect(parseSavedRun('{"version":2}')).toBe('it is not a saved Triage Desk run (version 1)')
     expect(parseSavedRun('{"version":1,"result":{"ok":true,"trace":{"version":1,"events":[]}}}')).toBe('it has no trace events')
-    const ev = { type: 'run.start', seq: 1, t: 0 }
+    const ev = { type: 'run.start', seq: 1, t: 0, mode: 'scripted', label: 'l', issue: 1, snapshot: 's', synthetic: true }
     expect(parseSavedRun(JSON.stringify({ version: 1, result: { ok: true, trace: { version: 1, events: [{ ...ev, type: 'hack' }] } } }))).toBe('trace event 1 is not a known event')
-    expect(parseSavedRun(JSON.stringify({ version: 1, result: { ok: true, trace: { version: 1, events: [ev] }, note: {} } }))).toBe('its note is incomplete')
+    expect(parseSavedRun(JSON.stringify({ version: 1, result: { ok: true, trace: { version: 1, events: [ev] }, note: {} } }))).toBe('its note is incomplete: note.issue: required')
     expect(parseSavedRun(JSON.stringify({ version: 1, result: { ok: false, trace: { version: 1, events: [ev] }, error: {} } }))).toBe('its error is incomplete')
+  })
+})
+
+describe('saved runs from an older or damaged file', () => {
+  async function savedRun(): Promise<{ version: 1; result: { ok: true; note: Record<string, unknown>; trace: { version: 1; events: Record<string, unknown>[] } } }> {
+    const result = await runTriage({ snapshot: SAMPLE_SNAPSHOT, issue: SAMPLE_ISSUES[0]!, model: new ScriptedModelClient(SCRIPTS[41]!), clock: fakeClock() })
+    return JSON.parse(JSON.stringify({ version: 1, result })) as never
+  }
+
+  it('refuses a note without a field the page draws, such as a run saved before replyProblems existed', async () => {
+    const saved = await savedRun()
+    delete saved.result.note.replyProblems
+    expect(parseSavedRun(JSON.stringify(saved))).toBe('its note is incomplete: note.replyProblems: required')
+    const noLabels = await savedRun()
+    noLabels.result.note.labels = 'bug'
+    expect(parseSavedRun(JSON.stringify(noLabels))).toBe('its note is incomplete: note.labels: expected array, got string')
+  })
+
+  it('refuses a claim in the note whose evidence is damaged', async () => {
+    const saved = await savedRun()
+    ;(saved.result.note.findings as { evidence: unknown }[])[0]!.evidence = [{ kind: 'file', path: 'src/x.ts' }]
+    expect(parseSavedRun(JSON.stringify(saved))).toMatch(/^its note is incomplete: note\.findings\[0\]\.evidence\[0\]\.startLine: required/)
+  })
+
+  it('refuses a trace event that lacks a field its line in the trace is drawn from', async () => {
+    const saved = await savedRun()
+    const i = saved.result.trace.events.findIndex((e) => e.type === 'check')
+    delete saved.result.trace.events[i]!.claim
+    expect(parseSavedRun(JSON.stringify(saved))).toBe(`trace event ${i + 1} (check) is damaged: claim: required`)
+    const rejected = await savedRun()
+    const j = rejected.result.trace.events.findIndex((e) => e.type === 'reply.rejected')
+    rejected.result.trace.events[j]!.errors = 'bad'
+    expect(parseSavedRun(JSON.stringify(rejected))).toBe(`trace event ${j + 1} (reply.rejected) is damaged: errors: expected array, got string`)
   })
 })
 
