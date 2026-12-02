@@ -162,6 +162,12 @@ describe('HttpModelClient', () => {
     }
   })
 
+  it('does not wait for a body whose cancellation never settles before reporting a 429', async () => {
+    const body = new ReadableStream({ cancel: () => new Promise<void>(() => {}) })
+    const client = new HttpModelClient({ ...base, fetch: fakeFetch(() => new Response(body, { status: 429 })).fn })
+    await expect(client.complete({ step: 'classify', messages: [] })).rejects.toBeInstanceOf(RateLimitError)
+  })
+
   it('removes the key from an error body that echoes it, so it cannot reach the trace, a saved run or the terminal', async () => {
     const echo = new HttpModelClient({ ...base, fetch: fakeFetch(() => new Response('Incorrect API key provided: k-123. Check k-123.', { status: 401 })).fn })
     await expect(echo.complete({ step: 'classify', messages: [] })).rejects.toMatchObject({
