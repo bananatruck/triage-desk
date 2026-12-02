@@ -13,6 +13,8 @@ describe('extractJson', () => {
     const r = extractJson('{x {"a": 1}}')
     expect(r.ok).toBe(false)
   })
+  it('reads a json fence that follows an unrelated fence', () =>
+    expect(extractJson('For example:\n```\nnpm test\n```\nAnswer:\n```json\n{"a": 1}\n```')).toEqual({ ok: true, value: { a: 1 } }))
   it('reports a reply without JSON', () => expect(extractJson('I think it is a bug.')).toEqual({ ok: false, errors: ['reply contains no JSON object'] }))
   it('reports unbalanced braces', () => expect(extractJson('{"a": {"b": 1}')).toEqual({ ok: false, errors: ['reply has a JSON object that never closes (unbalanced braces)'] }))
   it('reports invalid JSON with the parser message', () => {

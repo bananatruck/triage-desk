@@ -5,8 +5,20 @@ import type { Result } from './schema.ts'
  * surrounded by prose, and returns precise errors otherwise.
  */
 export function extractJson(text: string): Result<unknown> {
-  const fenced = /```(?:json)?\s*\n([\s\S]*?)\n?```/.exec(text)
-  const source = fenced ? fenced[1]! : text
+  // Fenced blocks first, ```json ones before plain ones, then the whole reply: an example in an earlier fence
+  // must not hide the answer in a later one.
+  const fences = [...text.matchAll(/```(json)?[^\n]*\n([\s\S]*?)\n?```/g)]
+  const sources = [...fences.filter((m) => m[1]).map((m) => m[2]!), ...fences.filter((m) => !m[1]).map((m) => m[2]!), text]
+  // When nothing parses, the error comes from the whole reply, the widest search.
+  let last: Result<unknown> = { ok: false, errors: ['reply contains no JSON object'] }
+  for (const source of sources) {
+    last = objectIn(source)
+    if (last.ok) return last
+  }
+  return last
+}
+
+function objectIn(source: string): Result<unknown> {
   let start = source.indexOf('{')
   if (start === -1) return { ok: false, errors: ['reply contains no JSON object'] }
   let firstError: string | undefined
