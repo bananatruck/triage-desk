@@ -557,7 +557,7 @@ function renderNote(note: TriageNote): void {
           ),
         ),
     h('h3', {}, 'Draft first reply'),
-    h('p', { class: 'hint' }, 'The reply checker verifies its claim markers, issue numbers and file paths. Read the prose before posting.'),
+    h('p', { class: 'hint' }, 'The reply checker verifies that every code name, number, line, file path and issue number in it comes from a claim it cites. It does not check plain words: read it before posting.'),
     note.replyProblems.length > 0 ? h('div', { class: 'warning', role: 'alert' }, h('strong', {}, 'Do not post as is. '), note.replyProblems.join('; ')) : null,
     replyView(note.reply, note),
     h('h3', {}, 'What the checker caught'),
