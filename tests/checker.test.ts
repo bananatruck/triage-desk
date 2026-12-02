@@ -96,6 +96,8 @@ describe('checkClaim', () => {
   it('keeps the sign of a negative number, so -30000 is not backed by 30_000', () => {
     const ev = fileEv(1, 1, 'export const LIMIT = 30_000')
     expect(checkClaim(claim('The limit is -30000 ms.', ev), ctx).reasons).toEqual(['claim states the number -30000, which is not in the cited text'])
+    // The minus sign U+2212 is a minus too.
+    expect(checkClaim(claim('The limit is \u221230000 ms.', ev), ctx).reasons).toEqual(['claim states the number -30000, which is not in the cited text'])
     // Subtraction is not a sign: "n - 1" and "x-1" state 1.
     const snap = tinySnapshot({ files: [{ path: 'm.ts', text: 'export const last = n - 1\nexport const back = -1\nexport const prev = x-1\n' }] })
     const at = { ...ctx, snapshot: snap }

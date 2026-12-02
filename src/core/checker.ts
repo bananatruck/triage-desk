@@ -68,10 +68,11 @@ function bareIdentifiers(text: string): string[] {
  */
 function signedNumbers(text: string): string[] {
   const out: string[] = []
-  for (const m of text.matchAll(/-?\d+(?:_\d+)*(?:,\d{3}(?!\d))*(?:\.\d+)*/g)) {
+  // The minus sign U+2212 counts as a minus, as normalize() treats it.
+  for (const m of text.matchAll(/[-\u2212]?\d+(?:_\d+)*(?:,\d{3}(?!\d))*(?:\.\d+)*/g)) {
     const before = text[m.index - 1] ?? ''
-    const raw = m[0].startsWith('-') && (IDENT_CHAR.test(before) || /[)\]]/.test(before)) ? m[0].slice(1) : m[0]
-    out.push(...numbersIn(raw).map((n) => (raw.startsWith('-') ? `-${n}` : n)))
+    const signed = /^[-\u2212]/.test(m[0]) && !(IDENT_CHAR.test(before) || /[)\]]/.test(before))
+    out.push(...numbersIn(m[0]).map((n) => (signed ? `-${n}` : n)))
   }
   return out
 }
