@@ -251,8 +251,12 @@ export class HttpModelClient implements ModelClient {
       } catch (err) {
         throw stopped() ?? new TransientError(`network error: ${err instanceof Error ? err.message : String(err)}`)
       }
-      if (res.status === 429) throw new RateLimitError(parseRetryAfter(res.headers.get('retry-after'), this.clock.now()))
-      if (res.status >= 500) throw new TransientError(`server error (HTTP ${res.status})`)
+      if (res.status === 429 || res.status >= 500) {
+        // The body is not read; release it so a retry does not leave the connection held.
+        await res.body?.cancel().catch(() => undefined)
+        if (res.status === 429) throw new RateLimitError(parseRetryAfter(res.headers.get('retry-after'), this.clock.now()))
+        throw new TransientError(`server error (HTTP ${res.status})`)
+      }
       if (!res.ok) {
         const text = await res.text().catch(() => '')
         const halted = stopped()
