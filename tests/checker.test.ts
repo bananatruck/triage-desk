@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { checkClaim, checkClaims, checkReply } from '../src/core/checker.ts'
+import type { Claim } from '../src/core/types.ts'
+import { NEW_ISSUE, tinySnapshot } from './helpers.ts'
+
+const ctx = { snapshot: tinySnapshot(), issue: NEW_ISSUE }
+const fileEv = (startLine: number, endLine: number, quote: string, path = 'src/a.ts') => ({ kind: 'file' as const, path, startLine, endLine, quote })
+const claim = (text: string, ...evidence: Claim['evidence']): Claim => ({ id: 'F1', text, evidence })
+
+describe('checkClaim', () => {
+  it('verifies a claim whose quote, code spans and numbers are in the cited lines', () => {
+    expect(checkClaim(claim('`go` passes `delayMs` to `setTimeout`.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx)).toEqual({ claimId: 'F1', ok: true, reasons: [] })
+  })
+
+  it('accepts a quote copied with line numbers and different spacing', () => {
+    expect(checkClaim(claim('It calls setTimeout.', fileEv(2, 3, '  3 |   return   setTimeout(run, delayMs)')), ctx).ok).toBe(true)
+  })
+
+  it('rejects a quote that is not in the cited lines, even if it is elsewhere in the file', () => {
+    expect(checkClaim(claim('It calls setTimeout.', fileEv(1, 1, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
+      'quote "return setTimeout(run, delayMs)" is not in src/a.ts lines 1-1',
+    ])
+  })
+
+  it('rejects a missing file, a range past the end, a reversed range and an over-long range', () => {
+    expect(checkClaim(claim('x', fileEv(1, 1, 'whatever text', 'src/b.ts')), ctx).reasons).toEqual(['src/b.ts does not exist in the snapshot'])
+    expect(checkClaim(claim('x', fileEv(3, 9, 'whatever text')), ctx).reasons).toEqual(['src/a.ts: lines 3-9 are outside the file (4 lines)'])
+    expect(checkClaim(claim('x', fileEv(3, 2, 'whatever text')), ctx).reasons).toEqual(['src/a.ts: startLine 3 is after endLine 2'])
+    const long = tinySnapshot({ files: [{ path: 'l.ts', text: 'x\n'.repeat(100) }] })
+    expect(checkClaim(claim('x', fileEv(1, 41, 'x x x x x', 'l.ts')), { ...ctx, snapshot: long }).reasons[0]).toMatch(/cites 41 lines; cite at most 40/)
+  })
+
+  it('rejects a quote too short to mean anything', () => {
+    expect(checkClaim(claim('x', fileEv(3, 3, 'run')), ctx).reasons).toEqual(['quote "run" is too short; quote at least 8 characters'])
+  })
+
+  it('rejects a code span the cited text does not contain', () => {
+    expect(checkClaim(claim('`go` clamps with `MAX_DELAY`.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
+      'claim mentions `MAX_DELAY`, which is not in the cited text',
+    ])
+  })
+
+  it('rejects a number the cited text does not contain, and accepts digit separators', () => {
+    expect(checkClaim(claim('The limit is 30000 ms.', fileEv(1, 1, 'export const LIMIT = 30_000')), ctx).ok).toBe(true)
+    expect(checkClaim(claim('The limit is 60000 ms.', fileEv(1, 1, 'export const LIMIT = 30_000')), ctx).reasons).toEqual([
+      'claim states the number 60000, which is not in the cited text',
+    ])
+  })
+
+  it('does not treat line numbers, issue numbers or file names as stated numbers', () => {
+    expect(checkClaim(claim('Lines 2-3 of src/a.ts call setTimeout.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).ok).toBe(true)
+  })
+
+  it('rejects a file path the claim names but does not cite', () => {
+    expect(checkClaim(claim('README.md says it calls setTimeout.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
+      'claim names README.md but does not cite it',
+    ])
+  })
+
+  it('verifies issue evidence against title and body, including the issue being triaged', () => {
+    expect(checkClaim(claim('#1 reports a delay of 40 days.', { kind: 'issue', number: 1, quote: 'A long delay of 40 days fires at once.' }), ctx).ok).toBe(true)
+    expect(checkClaim(claim('The reporter uses 1.2.0.', { kind: 'issue', number: 9, quote: 'runs at once on version 1.2.0' }), ctx).ok).toBe(true)
+  })
+
+  it('rejects an issue that does not exist and an issue number the claim does not cite', () => {
+    expect(checkClaim(claim('x', { kind: 'issue', number: 77, quote: 'whatever text' }), ctx).reasons).toEqual(['issue #77 does not exist'])
+    expect(checkClaim(claim('Same as #2.', { kind: 'issue', number: 1, quote: 'Timer fires early' }), ctx).reasons).toEqual(['claim names issue #2 but does not cite it'])
+  })
+
+  it('checks mentions across all evidence of a claim together', () => {
+    const c = claim('`setTimeout` gets 40 day delays.', fileEv(3, 3, 'return setTimeout(run, delayMs)'), { kind: 'issue', number: 1, quote: 'delay of 40 days' })
+    expect(checkClaim(c, ctx).ok).toBe(true)
+  })
+
+  it('rejects a reused claim id', () => {
+    const c = claim('It calls setTimeout.', fileEv(3, 3, 'return setTimeout(run, delayMs)'))
+    expect(checkClaims([c, c], ctx).map((v) => v.ok)).toEqual([true, false])
+  })
+})
+
+describe('checkReply', () => {
+  const f1 = claim('`go` calls `setTimeout`.', fileEv(2, 3, 'return setTimeout(run, delayMs)'))
+  const d1: Claim = { id: 'D1', text: '#1 reports the same thing.', evidence: [{ kind: 'issue', number: 1, quote: 'Timer fires early' }] }
+  const verified = new Map([
+    ['F1', f1],
+    ['D1', d1],
+  ])
+
+  it('passes a reply that names only what its cited claims back', () => {
+    expect(checkReply('Same as #1 [D1]; see src/a.ts [F1]. Thanks for #9.', ['F1', 'D1'], verified, ctx)).toEqual([])
+  })
+
+  it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {
+    expect(checkReply('See [F7], #2 and README.md [F1].', ['F1'], verified, ctx)).toEqual([
+      'reply cites [F7], which is not a verified claim',
+      'reply names issue #2, but no claim it cites is about #2',
+      'reply names README.md, but no claim it cites rests on that file',
+    ])
+  })
+})
