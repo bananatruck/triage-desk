@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Command-line entry point. Runs the same pipeline as the web app.
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util'
 import { HttpModelClient, ScriptedModelClient, type ModelClient } from '../core/model.ts'
 import { runTriage } from '../core/pipeline.ts'
@@ -42,6 +42,14 @@ function parseOptions<O extends ParseArgsOptionsConfig>(argv: string[], options:
   } catch (err) {
     if ((err as { code?: unknown }).code?.toString().startsWith('ERR_PARSE_ARGS_')) return fail((err as Error).message)
     throw err
+  }
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
   }
 }
 
@@ -135,6 +143,7 @@ function snapshotCommand(argv: string[]): number {
     'issues-url': { type: 'string' },
   })
   if (!values.dir || !values.issues || !values.name || !values.out) return fail('snapshot needs --dir, --issues, --name and --out')
+  if (!isDirectory(values.dir)) return fail(`--dir ${values.dir} is not a directory`)
   const snap = buildSnapshot({
     name: values.name,
     description: values.description,

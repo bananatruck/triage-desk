@@ -51,6 +51,14 @@ describe('command line', () => {
     expect(readFileSync(join(dir, 's.json'), 'utf8')).toBe(first)
   })
 
+  it('reports a snapshot directory that does not exist as a usage error naming it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cli-'))
+    writeFileSync(join(dir, 'issues.json'), '[]')
+    const r = run(['snapshot', '--dir', join(dir, 'missing'), '--issues', join(dir, 'issues.json'), '--name', 'x', '--out', join(dir, 's.json')])
+    expect(r.status).toBe(2)
+    expect(r.stderr).toContain(`error: --dir ${join(dir, 'missing')} is not a directory`)
+  })
+
   it('builds a snapshot from a directory and a gh-style issues file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cli-'))
     writeFileSync(join(dir, 'x.ts'), 'export const a = 1\n')
