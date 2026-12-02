@@ -41,6 +41,9 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('x', fileEv(1, 1, 'whatever text', 'src/b.ts')), ctx).reasons).toEqual(['src/b.ts does not exist in the snapshot'])
     expect(checkClaim(claim('x', fileEv(3, 9, 'whatever text')), ctx).reasons).toEqual(['src/a.ts: lines 3-9 are outside the file (4 lines)'])
     expect(checkClaim(claim('x', fileEv(3, 2, 'whatever text')), ctx).reasons).toEqual(['src/a.ts: startLine 3 is after endLine 2'])
+    // The checker does not lean on the schema: a line before line 1 is outside the file, and the last line is not read in its place.
+    expect(checkClaim(claim('x', fileEv(0, 4, '}')), ctx).reasons).toEqual(['src/a.ts: lines 0-4 are outside the file (4 lines)'])
+    expect(checkClaim(claim('go returns setTimeout.', fileEv(-1, 4, 'return setTimeout(run, delayMs)')), ctx).ok).toBe(false)
     const long = tinySnapshot({ files: [{ path: 'l.ts', text: 'x\n'.repeat(100) }] })
     expect(checkClaim(claim('x', fileEv(1, 41, 'x x x x x', 'l.ts')), { ...ctx, snapshot: long }).reasons[0]).toMatch(/cites 41 lines; cite at most 40/)
   })

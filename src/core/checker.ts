@@ -36,7 +36,8 @@ function resolve(ev: Evidence, ctx: CheckContext): Resolved | string {
     if (!file) return `${ev.path} does not exist in the snapshot`
     const lines = splitLines(file.text)
     if (ev.startLine > ev.endLine) return `${ev.path}: startLine ${ev.startLine} is after endLine ${ev.endLine}`
-    if (ev.endLine > lines.length) return `${ev.path}: lines ${ev.startLine}-${ev.endLine} are outside the file (${lines.length} lines)`
+    // Checked here as well as in the schema, so a caller that skips the schema cannot read lines.slice(-1).
+    if (ev.startLine < 1 || ev.endLine > lines.length) return `${ev.path}: lines ${ev.startLine}-${ev.endLine} are outside the file (${lines.length} lines)`
     if (ev.endLine - ev.startLine + 1 > MAX_SPAN_LINES) {
       return `${ev.path}: cites ${ev.endLine - ev.startLine + 1} lines; cite at most ${MAX_SPAN_LINES} so the evidence is specific`
     }
