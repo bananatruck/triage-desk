@@ -51,20 +51,32 @@ export function stem(word: string): string {
   return word
 }
 
+/** The terms of one word; a word recurs many times in a repository, so its terms are kept once computed. */
+function wordTerms(raw: string): readonly string[] {
+  const cached = TERMS.get(raw)
+  if (cached) return cached
+  const parts = raw
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[\s_]+/)
+    .map((p) => p.toLowerCase())
+    .filter((p) => p.length > 1 && !STOPWORDS.has(p))
+    .map(stem)
+  const whole = raw.toLowerCase()
+  if (parts.length > 1 && !STOPWORDS.has(whole)) parts.push(whole)
+  // Bounded, so a long-lived page cannot grow it without limit; a full cache is simply started again.
+  if (TERMS.size >= MAX_CACHED_WORDS) TERMS.clear()
+  TERMS.set(raw, parts)
+  return parts
+}
+const TERMS = new Map<string, readonly string[]>()
+const MAX_CACHED_WORDS = 100_000
+
 /** Lowercased search terms: identifiers are split on camelCase and snake_case, and the whole identifier is kept too. */
 export function tokenize(text: string): string[] {
   const out: string[] = []
   for (const raw of text.match(/[A-Za-z_][A-Za-z0-9_]*|\d+/g) ?? []) {
-    const parts = raw
-      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-      .split(/[\s_]+/)
-      .map((p) => p.toLowerCase())
-      .filter((p) => p.length > 1 && !STOPWORDS.has(p))
-      .map(stem)
-    out.push(...parts)
-    const whole = raw.toLowerCase()
-    if (parts.length > 1 && !STOPWORDS.has(whole)) out.push(whole)
+    for (const t of wordTerms(raw)) out.push(t)
   }
   return out
 }

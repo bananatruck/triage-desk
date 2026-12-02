@@ -8,6 +8,11 @@ import { tinySnapshot } from './helpers.ts'
 describe('text', () => {
   it('splits camelCase and snake_case, keeps the whole identifier, drops stop words and stems plurals', () => {
     expect(tokenize('The maxDelay of retry_count jobs')).toEqual(['max', 'delay', 'maxdelay', 'retry', 'count', 'retry_count', 'job'])
+    // Terms of a word are kept once computed; a caller changing its result must not change the next one.
+    const first = tokenize('maxDelay maxDelay')
+    expect(first).toEqual(['max', 'delay', 'maxdelay', 'max', 'delay', 'maxdelay'])
+    first.length = 0
+    expect(tokenize('maxDelay')).toEqual(['max', 'delay', 'maxdelay'])
   })
   it('stems only plain plurals', () => {
     expect([stem('delays'), stem('class'), stem('is'), stem('100s')]).toEqual(['delay', 'class', 'is', '100s'])
