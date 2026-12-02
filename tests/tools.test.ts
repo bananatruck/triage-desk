@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildIndex } from '../src/core/retrieval.ts'
-import { MAX_READ_LINES, runTool } from '../src/core/tools.ts'
+import { MAX_READ_LINES, mergeOverlaps, runTool } from '../src/core/tools.ts'
 import { NEW_ISSUE, tinySnapshot } from './helpers.ts'
 
 const snapshot = tinySnapshot({
@@ -20,6 +20,12 @@ describe('tools', () => {
     const r = runTool('search_code', { query: 'v20 v30', limit: 8 }, ctx)
     // v20 is in windows 1-24 and 13-36, v30 in 13-36 and 25-48: one joined range, not three overlapping copies.
     expect(r.summary).toBe('1 match: long.ts:1-48')
+  })
+
+  it('joins every range a later hit connects, so no lines are printed twice', () => {
+    const at = (startLine: number) => ({ path: 'long.ts', startLine, endLine: startLine + 23, lines: [] })
+    // Ranked 1-24, then 37-60, then 25-48, which touches both earlier ranges.
+    expect(mergeOverlaps([at(1), at(37), at(25)], snapshot).map((m) => `${m.startLine}-${m.endLine}`)).toEqual(['1-60'])
   })
 
   it('read_file reads a range and caps it', () => {

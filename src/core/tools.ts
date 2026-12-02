@@ -33,11 +33,22 @@ export const MAX_READ_LINES = 80
 export function mergeOverlaps(hits: CodeChunk[], snapshot: Snapshot): CodeChunk[] {
   const merged: { path: string; startLine: number; endLine: number }[] = []
   for (const h of hits) {
-    const same = merged.find((m) => m.path === h.path && h.startLine <= m.endLine + 1 && h.endLine >= m.startLine - 1)
-    if (same) {
-      same.startLine = Math.min(same.startLine, h.startLine)
-      same.endLine = Math.max(same.endLine, h.endLine)
-    } else merged.push({ path: h.path, startLine: h.startLine, endLine: h.endLine })
+    const touches = (m: { path: string; startLine: number; endLine: number }) => m.path === h.path && h.startLine <= m.endLine + 1 && h.endLine >= m.startLine - 1
+    const first = merged.find(touches)
+    if (!first) {
+      merged.push({ path: h.path, startLine: h.startLine, endLine: h.endLine })
+      continue
+    }
+    // A hit can bridge several earlier ranges; all of them join the best-ranked one, which keeps its place.
+    for (let i = merged.length - 1; i >= 0; i--) {
+      const m = merged[i]!
+      if (m === first || !touches(m)) continue
+      first.startLine = Math.min(first.startLine, m.startLine)
+      first.endLine = Math.max(first.endLine, m.endLine)
+      merged.splice(i, 1)
+    }
+    first.startLine = Math.min(first.startLine, h.startLine)
+    first.endLine = Math.max(first.endLine, h.endLine)
   }
   return merged.map((m) => {
     const lines = splitLines(snapshot.files.find((f) => f.path === m.path)?.text ?? '')
