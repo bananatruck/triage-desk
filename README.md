@@ -80,18 +80,23 @@ node src/cli/main.ts run --issue 43 --note note.md --trace trace.json
 A live run with your own key, from the command line (the key is read only from the environment):
 
 ```sh
-export TRIAGE_DESK_API_KEY=...
-node src/cli/main.ts run --issue 42 --live --model <model> [--base-url https://api.openai.com/v1] [--json-mode]
+export TRIAGE_DESK_API_KEY=...            # your key
+MODEL=your-model-name                     # the model name your endpoint expects
+node src/cli/main.ts run --issue 42 --live --model "$MODEL"
 ```
+
+Optional: `--base-url` for another OpenAI-compatible endpoint (default `https://api.openai.com/v1`), and `--json-mode` to ask it for JSON replies.
 
 Triage your own repository: build a snapshot from a local checkout and its issues, then run live from the command line, or load the snapshot in the web app ("Load your own repository snapshot") and run there with your key.
 The snapshot builder reads text files only, skips dependency and build folders and lockfiles, and does not follow symbolic links, so nothing outside the checkout is read.
 
 ```sh
-gh issue list --state all --limit 500 --json number,title,body,state,labels > issues.json
+REPO=you/your-repo                        # the repository on GitHub
+SHA=$(git -C ../your-repo rev-parse HEAD) # the commit of your local checkout
+gh issue list --repo "$REPO" --state all --limit 500 --json number,title,body,state,labels > issues.json
 node src/cli/main.ts snapshot --dir ../your-repo --issues issues.json --name your-repo --out your-repo.json \
-  --blob-url https://github.com/you/your-repo/blob/<sha> --issues-url https://github.com/you/your-repo/issues
-node src/cli/main.ts run --snapshot your-repo.json --issue-file new-issue.json --live --model <model>
+  --blob-url "https://github.com/$REPO/blob/$SHA" --issues-url "https://github.com/$REPO/issues"
+node src/cli/main.ts run --snapshot your-repo.json --issue-file new-issue.json --live --model "$MODEL"
 ```
 
 Checks, the same as CI:
