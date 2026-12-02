@@ -7,6 +7,12 @@ describe('extractJson', () => {
   it('reads an object surrounded by prose, with braces inside strings', () =>
     expect(extractJson('Sure! {"q": "if (x) { y }"} hope that helps }')).toEqual({ ok: true, value: { q: 'if (x) { y }' } }))
   it('handles escaped quotes inside strings', () => expect(extractJson('{"q": "say \\"}\\" now"}')).toEqual({ ok: true, value: { q: 'say "}" now' } }))
+  it('skips braces in prose before the object', () =>
+    expect(extractJson('I will fill in {placeholders} later. {"action": "final", "result": {}}')).toEqual({ ok: true, value: { action: 'final', result: {} } }))
+  it('does not pick an object nested inside a block that is not JSON', () => {
+    const r = extractJson('{x {"a": 1}}')
+    expect(r.ok).toBe(false)
+  })
   it('reports a reply without JSON', () => expect(extractJson('I think it is a bug.')).toEqual({ ok: false, errors: ['reply contains no JSON object'] }))
   it('reports unbalanced braces', () => expect(extractJson('{"a": {"b": 1}')).toEqual({ ok: false, errors: ['reply has a JSON object that never closes (unbalanced braces)'] }))
   it('reports invalid JSON with the parser message', () => {

@@ -7,15 +7,24 @@ import type { Result } from './schema.ts'
 export function extractJson(text: string): Result<unknown> {
   const fenced = /```(?:json)?\s*\n([\s\S]*?)\n?```/.exec(text)
   const source = fenced ? fenced[1]! : text
-  const start = source.indexOf('{')
+  let start = source.indexOf('{')
   if (start === -1) return { ok: false, errors: ['reply contains no JSON object'] }
-  const end = matchingBrace(source, start)
-  if (end === -1) return { ok: false, errors: ['reply has a JSON object that never closes (unbalanced braces)'] }
-  try {
-    return { ok: true, value: JSON.parse(source.slice(start, end + 1)) as unknown }
-  } catch (err) {
-    return { ok: false, errors: [`reply is not valid JSON: ${err instanceof Error ? err.message : String(err)}`] }
+  let firstError: string | undefined
+  // A balanced block that is not JSON (prose such as "{placeholders}") is skipped as a whole, never searched
+  // inside, so an object nested in something that is not JSON is not picked out of it.
+  while (start !== -1) {
+    const end = matchingBrace(source, start)
+    if (end === -1) {
+      return { ok: false, errors: [firstError ?? 'reply has a JSON object that never closes (unbalanced braces)'] }
+    }
+    try {
+      return { ok: true, value: JSON.parse(source.slice(start, end + 1)) as unknown }
+    } catch (err) {
+      firstError ??= `reply is not valid JSON: ${err instanceof Error ? err.message : String(err)}`
+    }
+    start = source.indexOf('{', end + 1)
   }
+  return { ok: false, errors: [firstError!] }
 }
 
 function matchingBrace(s: string, start: number): number {
