@@ -9,6 +9,28 @@ export function evidenceHref(ev: Evidence, note: Pick<TriageNote, 'snapshot'>): 
   return note.snapshot.issuesUrl ? `${note.snapshot.issuesUrl.replace(/\/+$/, '')}/${ev.number}` : undefined
 }
 
+export type ReplyPart = { kind: 'text' | 'code'; text: string } | { kind: 'marker'; id: string }
+
+/**
+ * Splits a draft reply into plain text, `code spans` and [F1] claim markers. Code spans are taken first, so
+ * brackets inside one, such as `list[idx]`, stay code. Only ids in `ids` become markers.
+ */
+export function replyParts(reply: string, ids: ReadonlySet<string>): ReplyPart[] {
+  const out: ReplyPart[] = []
+  for (const piece of reply.split(/(`[^`]+`)/g)) {
+    if (piece.length > 2 && piece.startsWith('`') && piece.endsWith('`')) {
+      out.push({ kind: 'code', text: piece.slice(1, -1) })
+      continue
+    }
+    for (const part of piece.split(/(\[[A-Za-z][A-Za-z0-9_-]*\])/g)) {
+      const id = /^\[([A-Za-z][A-Za-z0-9_-]*)\]$/.exec(part)?.[1]
+      if (id && ids.has(id)) out.push({ kind: 'marker', id })
+      else if (part) out.push({ kind: 'text', text: part })
+    }
+  }
+  return out
+}
+
 export function evidenceLabel(ev: Evidence): string {
   return ev.kind === 'file' ? `${ev.path}:${ev.startLine}${ev.endLine === ev.startLine ? '' : `-${ev.endLine}`}` : `#${ev.number}`
 }

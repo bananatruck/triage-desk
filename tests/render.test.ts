@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ScriptedModelClient } from '../src/core/model.ts'
 import { runTriage, type TriageNote } from '../src/core/pipeline.ts'
-import { evidenceHref, evidenceLabel, renderMarkdown } from '../src/core/render.ts'
+import { evidenceHref, evidenceLabel, renderMarkdown, replyParts } from '../src/core/render.ts'
 import { describe as describeEvent } from '../src/core/trace.ts'
 import { SAMPLE_ISSUES, SAMPLE_SNAPSHOT, SCRIPTS } from '../src/samples/index.ts'
 import { fakeClock } from './helpers.ts'
@@ -37,6 +37,20 @@ describe('render', () => {
     const note = { snapshot: { name: 'r', synthetic: false, blobUrl: 'https://github.com/o/r/blob/abc' } }
     const ev = { kind: 'file' as const, path: 'docs/a#b?c%d e.md', startLine: 2, endLine: 3, quote: 'q' }
     expect(evidenceHref(ev, note)).toBe('https://github.com/o/r/blob/abc/docs/a%23b%3Fc%25d%20e.md#L2-L3')
+  })
+
+  it('splits a reply into text, code spans and claim markers, keeping brackets inside a code span as code', () => {
+    expect(replyParts('Read `list[F1]` and `go`, see [F1] and [X9].', new Set(['F1']))).toEqual([
+      { kind: 'text', text: 'Read ' },
+      { kind: 'code', text: 'list[F1]' },
+      { kind: 'text', text: ' and ' },
+      { kind: 'code', text: 'go' },
+      { kind: 'text', text: ', see ' },
+      { kind: 'marker', id: 'F1' },
+      { kind: 'text', text: ' and ' },
+      { kind: 'text', text: '[X9]' },
+      { kind: 'text', text: '.' },
+    ])
   })
 
   it('describes every trace event in one line', async () => {

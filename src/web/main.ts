@@ -1,7 +1,7 @@
 import './style.css'
 import { HttpModelClient, ScriptedModelClient, type ModelClient } from '../core/model.ts'
 import { runTriage, type RunResult, type TriageNote } from '../core/pipeline.ts'
-import { evidenceLabel, renderMarkdown } from '../core/render.ts'
+import { evidenceLabel, renderMarkdown, replyParts } from '../core/render.ts'
 import { describe, type TraceEvent } from '../core/trace.ts'
 import { snapshotSchema, type Claim, type Evidence, type Issue, type Snapshot } from '../core/types.ts'
 import { SAMPLE_ISSUES, SAMPLE_SNAPSHOT, SCRIPTS } from '../samples/index.ts'
@@ -511,16 +511,11 @@ function claimView(claim: Claim, verdict: 'verified' | 'rejected'): HTMLElement 
 }
 
 function replyView(reply: string, note: TriageNote): HTMLElement {
-  const ids = new Map([...note.findings, ...note.duplicates.flatMap((d) => (d.claim ? [d.claim] : []))].map((c) => [c.id, c]))
-  const parts = reply.split(/(\[[A-Za-z][A-Za-z0-9_-]*\])/g).flatMap((part) => {
-    const m = /^\[([A-Za-z][A-Za-z0-9_-]*)\]$/.exec(part)
-    if (m && ids.has(m[1]!)) {
-      const link = h('a', { href: `#claim-${m[1]}`, class: 'marker' }, part)
-      return [link]
-    }
-    return inlineCode(part)
-  })
-  return h('blockquote', { class: 'reply' }, ...parts)
+  const ids = new Set([...note.findings, ...note.duplicates.flatMap((d) => (d.claim ? [d.claim] : []))].map((c) => c.id))
+  const nodes = replyParts(reply, ids).map((p) =>
+    p.kind === 'marker' ? h('a', { href: `#claim-${p.id}`, class: 'marker' }, `[${p.id}]`) : p.kind === 'code' ? h('code', {}, p.text) : document.createTextNode(p.text),
+  )
+  return h('blockquote', { class: 'reply' }, ...nodes)
 }
 
 function renderNote(note: TriageNote): void {
