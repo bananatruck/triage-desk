@@ -3,7 +3,7 @@
 
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { snapshotSchema, type Issue, type Label, type Snapshot } from '../core/types.ts'
+import { MAX_ISSUE_BODY, snapshotSchema, type Issue, type Label, type Snapshot } from '../core/types.ts'
 
 const TEXT_EXTENSIONS = /\.(ts|tsx|js|jsx|mjs|cjs|json|md|py|rs|go|java|kt|rb|php|c|h|cc|cpp|hpp|cs|swift|toml|ya?ml|sh|txt)$/i
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'target', '.cache', 'vendor', 'coverage'])
@@ -30,6 +30,13 @@ export function collectFiles(root: string): { path: string; text: string }[] {
   return out
 }
 
+/** Cuts a body longer than a snapshot holds, and says so at the end, so a quote from the cut part fails the checker visibly. */
+export function fitBody(body: string): string {
+  if (body.length <= MAX_ISSUE_BODY) return body
+  const marker = `\n\n[body cut at ${MAX_ISSUE_BODY} characters by the snapshot builder]`
+  return body.slice(0, MAX_ISSUE_BODY - marker.length) + marker
+}
+
 /** Accepts our own issue shape and the shape `gh issue list --json` prints (uppercase state, label objects). */
 export function normalizeIssues(raw: unknown): Issue[] {
   if (!Array.isArray(raw)) throw new Error('the issues file must hold a JSON array')
@@ -37,7 +44,7 @@ export function normalizeIssues(raw: unknown): Issue[] {
     const labels = Array.isArray(r.labels) ? r.labels.map((l) => (typeof l === 'string' ? l : String((l as { name?: unknown }).name ?? ''))) : []
     const state = String(r.state ?? 'open').toLowerCase()
     if (typeof r.number !== 'number' || typeof r.title !== 'string') throw new Error(`issue ${i}: needs a number and a title`)
-    return { number: r.number, title: r.title, body: typeof r.body === 'string' ? r.body : '', state: state === 'closed' ? 'closed' : 'open', labels }
+    return { number: r.number, title: r.title, body: typeof r.body === 'string' ? fitBody(r.body) : '', state: state === 'closed' ? 'closed' : 'open', labels }
   })
 }
 

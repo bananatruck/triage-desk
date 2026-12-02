@@ -123,6 +123,7 @@ Set `CHROMIUM_PATH` if Chromium is not found.
 - **No live model run is shown in this repository or its demo.** Live mode is tested against fake endpoints only (in unit tests and in the browser smoke test); it has not been run against a real provider by this project.
   Prompt quality with real models is unmeasured.
 - **Small repositories.** The snapshot holds file text in memory (up to 2,000 text files of up to 200 KB each).
+  An issue body longer than 20,000 characters is cut to that length, with a note at the end saying so; GitHub allows up to 65,536.
   There is no embedding search; BM25 misses synonyms.
 - **The sample is synthetic.** `ferryq` and its issues were written for this project.
   Real issue text from public repositories was not used, because issue text is owned by its authors and is not covered by a repository's licence.

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { sampleSnapshot } from '../src/cli/sample.ts'
 import { buildSnapshot, collectFiles, normalizeIssues } from '../src/cli/snapshot.ts'
+import { MAX_ISSUE_BODY } from '../src/core/types.ts'
 import { SAMPLE_SNAPSHOT } from '../src/samples/index.ts'
 
 describe('snapshot', () => {
@@ -41,6 +42,18 @@ describe('snapshot', () => {
     expect(normalizeIssues(gh)).toEqual([{ number: 5, title: 'T', body: 'B', state: 'closed', labels: ['bug'] }])
     expect(() => normalizeIssues({})).toThrow('JSON array')
     expect(() => normalizeIssues([{ title: 'no number' }])).toThrow('issue 0')
+  })
+
+  it('keeps an issue whose body is longer than the snapshot allows, cutting the body and saying so', () => {
+    // GitHub allows issue bodies of up to 65,536 characters; one long body must not make a whole repository unusable.
+    const dir = mkdtempSync(join(tmpdir(), 'snap-'))
+    writeFileSync(join(dir, 'a.md'), 'hi')
+    const body = `stack trace start\n${'at frame (x.ts:1:1)\n'.repeat(3_000)}`
+    const snap = buildSnapshot({ name: 'n', description: '', dir, issues: [{ number: 1, title: 't', body, state: 'open', labels: [] }], synthetic: false })
+    const kept = snap.issues[0]!.body
+    expect(kept.length).toBeLessThanOrEqual(MAX_ISSUE_BODY)
+    expect(kept.startsWith('stack trace start\nat frame (x.ts:1:1)')).toBe(true)
+    expect(kept.endsWith(`[body cut at ${MAX_ISSUE_BODY} characters by the snapshot builder]`)).toBe(true)
   })
 
   it('derives the label set from the issues and validates link bases', () => {

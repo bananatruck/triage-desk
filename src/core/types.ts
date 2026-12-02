@@ -1,9 +1,12 @@
 import { arr, bool, int, obj, oneOf, optional, str, tagged, literal, type Infer } from './schema.ts'
 
+/** Longest issue body a snapshot holds; the snapshot builder cuts longer ones. */
+export const MAX_ISSUE_BODY = 20_000
+
 export const issueSchema = obj({
   number: int({ min: 1 }),
   title: str({ min: 1, max: 300 }),
-  body: str({ max: 20_000 }),
+  body: str({ max: MAX_ISSUE_BODY }),
   state: oneOf(['open', 'closed'] as const),
   labels: arr(str({ min: 1, max: 60 })),
 })
