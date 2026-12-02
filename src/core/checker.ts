@@ -128,6 +128,18 @@ function lineRefs(text: string): { label: string; path?: string; start: number; 
   return out
 }
 
+/**
+ * Whether a claim backs a line reference: the lines lie inside one range the claim cites, of the named file when
+ * the reference names one. A claim that cites no file can only back a line its cited issue text states.
+ * A reversed range ("lines 8-7") is never backed.
+ */
+function lineBacked(ref: { path?: string; start: number; end: number }, claim: Claim, citedNumbers: Set<string>): boolean {
+  if (ref.start > ref.end) return false
+  const ranges = claim.evidence.flatMap((e) => (e.kind === 'file' ? [e] : []))
+  if (ranges.length === 0) return ref.path === undefined && citedNumbers.has(String(ref.start)) && citedNumbers.has(String(ref.end))
+  return ranges.some((r) => (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start >= r.startLine && ref.end <= r.endLine)
+}
+
 function issueRefs(text: string): number[] {
   return [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))
 }
@@ -172,15 +184,8 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
     }
     // Whole references: #4 is not backed by a cited text that mentions only #41.
     // A line the claim names must lie inside a cited range, of the named file when it names one.
-    const ranges = claim.evidence.flatMap((e) => (e.kind === 'file' ? [e] : []))
     for (const ref of lineRefs(claim.text)) {
-      const inside = ranges.some(
-        (r) =>
-          (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start <= ref.end && ref.start >= r.startLine && ref.end <= r.endLine,
-      )
-      // With no file cited, the line can only be one the cited issue text states.
-      const stated = ranges.length === 0 && ref.path === undefined && allNumbers.has(String(ref.start)) && allNumbers.has(String(ref.end))
-      if (!inside && !stated) reasons.push(`claim names ${ref.label}, which is outside the cited lines`)
+      if (!lineBacked(ref, claim, allNumbers)) reasons.push(`claim names ${ref.label}, which is outside the cited lines`)
     }
     const citedIssues = new Set([...claim.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])), ...issueRefs(all)])
     for (const n of issueRefs(claim.text)) {
@@ -252,13 +257,17 @@ export function checkReply(reply: string, citedIds: string[], verified: Map<stri
   for (const n of claimedNumbers(prose)) {
     if (!allNumbers.has(n)) reasons.push(`reply states the number ${n}, which no claim it cites backs`)
   }
-  const ranges = backing.flatMap((c) => c.evidence.flatMap((e) => (e.kind === 'file' ? [e] : [])))
+  // The same rule as for a claim: one cited claim must back the whole line reference.
+  const citedNumbers = backing.map((c) => {
+    const text = c.evidence.flatMap((e) => {
+      const r = resolve(e, ctx)
+      return typeof r === 'string' ? [] : [r.text]
+    }).join('\n')
+    return new Set([...numbersIn(text), ...signedNumbers(text)])
+  })
   // Line references are read from the reply with its code spans kept, so "line 9 of `src/a.ts`" keeps its file.
   for (const ref of lineRefs(reply.replace(markerPattern, ' '))) {
-    const inside = ranges.some(
-      (r) => (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start <= ref.end && ref.start >= r.startLine && ref.end <= r.endLine,
-    )
-    if (!inside) reasons.push(`reply names ${ref.label}, which is outside the lines its cited claims rest on`)
+    if (!backing.some((c, i) => lineBacked(ref, c, citedNumbers[i]!))) reasons.push(`reply names ${ref.label}, which is outside the lines its cited claims rest on`)
   }
   const backedIssues = new Set(backing.flatMap((c) => [...issueRefs(c.text), ...c.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : []))]))
   backedIssues.add(ctx.issue.number)

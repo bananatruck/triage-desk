@@ -244,6 +244,21 @@ describe('checkReply', () => {
     expect(checkReply('See `src/a.ts:9` [F1][F2].', [], both, c)).toEqual(['reply names src/a.ts:9, which is outside the lines its cited claims rest on'])
   })
 
+  it('backs a line the cited issue states when the claim cites no file, but not another line or a reversed range', () => {
+    const snap = tinySnapshot({ issues: [{ number: 50, title: 'Crash', state: 'open', labels: [], body: 'It crashes at line 7, then line 8 is skipped.' }] })
+    const c = { ...ctx, snapshot: snap }
+    const r1: Claim = { id: 'R1', text: 'It crashes at line 7.', evidence: [{ kind: 'issue', number: 50, quote: 'crashes at line 7' }] }
+    expect(checkClaim(r1, c).ok).toBe(true)
+    const only = new Map([['R1', r1]])
+    expect(checkReply('It crashes at line 7 [R1].', [], only, c)).toEqual([])
+    expect(checkReply('It crashes at line 9 [R1].', [], only, c)).toEqual(['reply names line 9, which is outside the lines its cited claims rest on'])
+    expect(checkReply('It crashes at lines 8-7 [R1].', [], only, c)).toEqual(['reply names lines 8-7, which is outside the lines its cited claims rest on'])
+    expect(checkClaim({ ...r1, text: 'It crashes at lines 8-7.' }, c).reasons).toEqual(['claim names lines 8-7, which is outside the cited lines'])
+    // A claim that cites a file is held to its file's lines, even when its issue text states the number.
+    const mixed = new Map([['F1', f1], ['R1', r1]])
+    expect(checkReply('See line 7 of src/a.ts [F1][R1].', [], mixed, c)).toEqual(['reply names line 7 of src/a.ts, which is outside the lines its cited claims rest on'])
+  })
+
   it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {
     expect(checkReply('See [F7], #2 and README.md [F1].', ['F1'], verified, ctx)).toEqual([
       'reply cites [F7], which is not a verified claim',
