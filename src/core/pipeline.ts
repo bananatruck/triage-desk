@@ -140,7 +140,8 @@ export async function runTriage(opts: RunOptions): Promise<RunResult> {
 
     // 2. investigate, with tools
     recorder.emit({ type: 'step.start', step: 'investigate' })
-    const findingsSchema = refine(obj({ findings: arr(claimSchema, { min: 1, max: 6 }) }), (v) => uniqueIds(v.findings, usedIds))
+    // An empty list is allowed: the checker's feedback tells the model to drop a claim it cannot fix.
+    const findingsSchema = refine(obj({ findings: arr(claimSchema, { max: 6 }) }), (v) => uniqueIds(v.findings, usedIds))
     const investigate = new StepSession({
       step: 'investigate',
       ...investigatePrompt(snapshot, issue, classification),

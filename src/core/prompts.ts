@@ -43,7 +43,7 @@ Tools:
 ${tools}
 ${REPLY_RULES}
 To call a tool: {"action": "tool", "tool": string, "args": object}
-To finish: {"action": "final", "result": {"findings": [claim, ...] (1 to 6)}}
+To finish: {"action": "final", "result": {"findings": [claim, ...] (up to 6; empty if nothing can be shown with evidence)}}
 Use claim ids F1, F2, ...
 ${CLAIM_RULES}`,
     user: `${issueBlock(issue)}\n\nClassification: ${classification.kind}, component ${classification.component}. ${classification.summary}\nSuggested search terms: ${classification.searchTerms.join(', ')}`,
