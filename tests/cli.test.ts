@@ -40,6 +40,17 @@ describe('command line', () => {
     }
   })
 
+  it('leaves its own output file out when it is written inside the directory, so building twice gives the same snapshot', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cli-'))
+    writeFileSync(join(dir, 'x.ts'), 'export const a = 1\n')
+    writeFileSync(join(dir, 'issues.json'), '[]')
+    const args = [cli, 'snapshot', '--dir', dir, '--issues', join(dir, 'issues.json'), '--name', 'x', '--out', join(dir, 's.json')]
+    execFileSync(process.execPath, args, { encoding: 'utf8' })
+    const first = readFileSync(join(dir, 's.json'), 'utf8')
+    expect(execFileSync(process.execPath, args, { encoding: 'utf8' })).toContain('2 files')
+    expect(readFileSync(join(dir, 's.json'), 'utf8')).toBe(first)
+  })
+
   it('builds a snapshot from a directory and a gh-style issues file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cli-'))
     writeFileSync(join(dir, 'x.ts'), 'export const a = 1\n')

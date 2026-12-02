@@ -141,6 +141,8 @@ function snapshotCommand(argv: string[]): number {
     dir: values.dir,
     issues: readJson(values.issues),
     synthetic: false,
+    // A snapshot written into the directory it reads must not be read into the next one.
+    exclude: [values.out],
     ...(values['blob-url'] ? { blobUrl: values['blob-url'] } : {}),
     ...(values['issues-url'] ? { issuesUrl: values['issues-url'] } : {}),
   })

@@ -2,7 +2,7 @@
 // `gh issue list --state all --limit 500 --json number,title,body,state,labels`.
 
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { TEXT_FILE_EXTENSIONS } from '../core/text.ts'
 import { MAX_ISSUE_BODY, snapshotSchema, type Issue, type Label, type Snapshot } from '../core/types.ts'
 
@@ -11,14 +11,16 @@ const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'target', '.
 export const MAX_FILE_BYTES = 200_000
 export const MAX_FILES = 2_000
 
-export function collectFiles(root: string): { path: string; text: string }[] {
+/** `exclude` lists files never to read, such as the snapshot being written into the same directory. */
+export function collectFiles(root: string, exclude: readonly string[] = []): { path: string; text: string }[] {
+  const skip = new Set(exclude.map((p) => resolve(p)))
   const out: { path: string; text: string }[] = []
   const walk = (dir: string) => {
     for (const name of readdirSync(dir).sort()) {
       const full = join(dir, name)
       // lstat, not stat: a symbolic link is skipped, so a file outside the checkout is never read and a link loop cannot recurse.
       const st = lstatSync(full)
-      if (st.isSymbolicLink()) continue
+      if (st.isSymbolicLink() || skip.has(resolve(full))) continue
       if (st.isDirectory()) {
         if (!SKIP_DIRS.has(name)) walk(full)
       } else if (st.isFile() && TEXT_EXTENSIONS.test(name) && st.size <= MAX_FILE_BYTES && !/lock\.(json|yaml)$|\.lock$/.test(name)) {
@@ -58,6 +60,8 @@ export function buildSnapshot(opts: {
   synthetic: boolean
   blobUrl?: string
   issuesUrl?: string
+  /** Files under `dir` to leave out. */
+  exclude?: string[]
 }): Snapshot {
   const issues = normalizeIssues(opts.issues)
   const labels = opts.labels ?? [...new Set(issues.flatMap((i) => i.labels))].sort().map((name) => ({ name, description: '' }))
@@ -65,7 +69,7 @@ export function buildSnapshot(opts: {
     name: opts.name,
     description: opts.description,
     synthetic: opts.synthetic,
-    files: collectFiles(opts.dir),
+    files: collectFiles(opts.dir, opts.exclude),
     issues,
     labels,
   }
