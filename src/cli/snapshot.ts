@@ -3,9 +3,10 @@
 
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { TEXT_FILE_EXTENSIONS } from '../core/text.ts'
 import { MAX_ISSUE_BODY, snapshotSchema, type Issue, type Label, type Snapshot } from '../core/types.ts'
 
-const TEXT_EXTENSIONS = /\.(ts|tsx|js|jsx|mjs|cjs|json|md|py|rs|go|java|kt|rb|php|c|h|cc|cpp|hpp|cs|swift|toml|ya?ml|sh|txt)$/i
+const TEXT_EXTENSIONS = new RegExp(`\\.(${TEXT_FILE_EXTENSIONS.join('|')})$`, 'i')
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'target', '.cache', 'vendor', 'coverage'])
 export const MAX_FILE_BYTES = 200_000
 export const MAX_FILES = 2_000

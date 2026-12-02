@@ -7,10 +7,11 @@
 // reasoning follows from it. A claim that quotes the right line and draws the wrong conclusion in
 // plain words passes. Catching that needs a judgement the checker deliberately does not make.
 
-import { normalize, numbersIn, splitLines } from './text.ts'
+import { normalize, numbersIn, splitLines, TEXT_FILE_EXTENSIONS } from './text.ts'
 import type { CheckVerdict, Claim, Evidence, Issue, Snapshot } from './types.ts'
 
 export const MIN_QUOTE_CHARS = 8
+const EXTENSIONS = TEXT_FILE_EXTENSIONS.join('|')
 export const MAX_SPAN_LINES = 40
 
 export interface CheckContext {
@@ -59,7 +60,7 @@ function claimedNumbers(text: string): string[] {
     .replace(/`[^`]*`/g, ' ')
     .replace(/#\d+/g, ' ')
     .replace(/\blines?\s+\d+(\s*[-\u2013]\s*\d+)?/gi, ' ')
-    .replace(/\S+\.(ts|js|tsx|jsx|md|json|py|rs|go)\b(:\d+(-\d+)?)?/g, ' ')
+    .replace(new RegExp(`\\S+\\.(?:${EXTENSIONS})\\b(:\\d+(-\\d+)?)?`, 'gi'), ' ')
   return numbersIn(prose)
 }
 
@@ -80,8 +81,9 @@ export function containsName(haystack: string, needle: string): boolean {
   return false
 }
 
+/** File names as a snapshot holds them: optional folders, a name that may contain dots (foo.test.ts), and a known extension. */
 function filePaths(text: string): string[] {
-  return [...text.replace(/`/g, ' ').matchAll(/(?:[\w.-]+\/)*[\w-]+\.(?:ts|js|tsx|jsx|md|json|py|rs|go)\b/g)].map((m) => m[0])
+  return [...text.replace(/`/g, ' ').matchAll(new RegExp(`(?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})\\b`, 'gi'))].map((m) => m[0])
 }
 
 function issueRefs(text: string): number[] {

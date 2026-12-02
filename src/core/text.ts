@@ -1,5 +1,8 @@
 // Text helpers shared by retrieval, tools and the evidence checker.
 
+/** Extensions of the files a snapshot holds; the checker treats a name ending in one of them as a file path. */
+export const TEXT_FILE_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'md', 'py', 'rs', 'go', 'java', 'kt', 'rb', 'php', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'swift', 'toml', 'yml', 'yaml', 'sh', 'txt'] as const
+
 /** Splits text into lines the way an editor numbers them (line 1 is index 0). */
 export function splitLines(text: string): string[] {
   const lines = text.split(/\r?\n/)

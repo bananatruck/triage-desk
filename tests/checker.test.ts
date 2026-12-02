@@ -76,6 +76,16 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('Lines 2-3 of src/a.ts call setTimeout.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).ok).toBe(true)
   })
 
+  it('reads a file name with dots before its extension whole, and knows every extension a snapshot can hold', () => {
+    const snap = tinySnapshot({ files: [...tinySnapshot().files, { path: 'src/foo.test.ts', text: 'it("waits for delayMs", go)\n' }] })
+    const c = claim('src/foo.test.ts waits for delayMs.', fileEv(1, 1, 'it("waits for delayMs", go)', 'src/foo.test.ts'))
+    expect(checkClaim(c, { ...ctx, snapshot: snap }).ok).toBe(true)
+    expect(checkClaim(claim('config.yml and Main.java set delayMs.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
+      'claim names config.yml but does not cite it',
+      'claim names Main.java but does not cite it',
+    ])
+  })
+
   it('rejects a file path the claim names but does not cite', () => {
     expect(checkClaim(claim('README.md says it calls setTimeout.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
       'claim names README.md but does not cite it',
