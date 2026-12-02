@@ -43,7 +43,7 @@ Tools:
 ${tools}
 ${REPLY_RULES}
 To call a tool: {"action": "tool", "tool": string, "args": object}
-To finish: {"action": "final", "result": {"findings": [claim, ...] (1 to 6)}}
+To finish: {"action": "final", "result": {"findings": [claim, ...] (up to 6; empty if nothing can be shown with evidence)}}
 Use claim ids F1, F2, ...
 ${CLAIM_RULES}`,
     user: `${issueBlock(issue)}\n\nClassification: ${classification.kind}, component ${classification.component}. ${classification.summary}\nSuggested search terms: ${classification.searchTerms.join(', ')}`,
@@ -70,12 +70,12 @@ export function draftPrompt(
 ): { system: string; user: string } {
   const claims = input.verified.map((c) => `[${c.id}] ${c.text}`).join('\n') || '(none)'
   const dups = input.duplicates.map((d) => `#${d.number}: ${d.verdict}${d.claimId ? ` (claim ${d.claimId})` : ''}`).join('\n') || '(none)'
-  const labels = input.labels.map((l) => `- ${l.name}: ${l.description}`).join('\n')
+  const labels = input.labels.length > 0 ? input.labels.map((l) => `- ${l.name}: ${l.description}`).join('\n') : '(this repository has no labels)'
   return {
     system: `${preamble(snapshot)}
 Propose labels and draft the first reply to the reporter.
 ${REPLY_RULES}
-Format: {"action": "final", "result": {"labels": [string, ...] (1 to 5, only from the label list), "reply": string, "cites": [claim id, ...]}}
+Format: {"action": "final", "result": {"labels": [string, ...] (1 to 5, only from the label list; [] when the list is empty), "reply": string, "cites": [claim id, ...]}}
 The reply may state facts only from the verified claims, and must mark each with its id in brackets, like [F1].
 Do not name an issue number or a file path in the reply unless a claim you cite is about it.
 List in "cites" every claim id the reply relies on.`,

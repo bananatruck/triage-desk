@@ -37,6 +37,14 @@ describe('schema', () => {
     expect(int({ max: 3 }).parse(4)).toEqual({ ok: false, errors: ['reply: must be between -Infinity and 3, got 4'] })
   })
 
+  it('treats names inherited from Object.prototype as unknown tags and unknown fields, not as branches or keys', () => {
+    const t = tagged('kind', { a: obj({ kind: literal('a'), x: int() }) })
+    for (const tag of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(t.parse({ kind: tag })).toEqual({ ok: false, errors: [`kind: expected one of a, got ${JSON.stringify(tag)}`] })
+    }
+    expect(obj({ x: int() }).parse({ x: 1, constructor: 2 })).toEqual({ ok: false, errors: ['constructor: unknown field'] })
+  })
+
   it('picks the tagged branch and reports errors from it', () => {
     const t = tagged('kind', { a: obj({ kind: literal('a'), x: int() }), b: obj({ kind: literal('b'), y: str() }) })
     expect(t.parse({ kind: 'b', y: 'ok' }).ok).toBe(true)

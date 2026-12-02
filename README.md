@@ -32,8 +32,9 @@ The repository it triages, `ferryq`, and all of its issues are synthetic, writte
 A claim passes the checker only if all of this holds for every piece of its evidence:
 
 - the file exists, the line range is inside it and at most 40 lines long, or the issue exists;
-- the quote (at least 8 characters) appears in the cited lines or issue, after normalising whitespace, quote characters and copied line-number prefixes;
-- every code identifier the claim mentions (in backticks, or a camelCase or snake_case word), every number, every file path and every `#issue` number appears in what it cites.
+- the quote (at least 8 characters) appears in the cited lines or issue, after normalising whitespace, quote characters, Unicode composition (NFC) and copied line-number prefixes;
+- every code identifier the claim mentions (in backticks, or a camelCase or snake_case word) appears in what it cites as a whole name, not as part of a longer one, and so does every number, every file path and every `#issue` number;
+- every line the claim names (`line 12`, `lines 12-14`, `src/a.ts:12`) lies inside a cited range, of that file when it names one; when only an issue is cited, the number must appear in it.
 
 ## How it works
 
@@ -48,7 +49,8 @@ A claim passes the checker only if all of this holds for every piece of its evid
   Cancel works at any point.
 - **Retrieval.** BM25 over overlapping 24-line windows of every file (overlapping hits are joined) and over earlier issues, with identifiers split on camelCase and snake_case.
 - **Prompt injection.** Issue text and tool results are fenced as data (`<issue>`, `<tool-result>`) and the prompts say not to follow instructions inside them.
-  More importantly, a model steered by a hostile issue still cannot get an unsupported claim past the checker.
+  A model steered by a hostile issue still cannot cite a quote, file, line, identifier, number or issue that is not there, because the checker rejects it.
+  It can still pass a claim that quotes the right text and draws a wrong conclusion from it (see Limits).
 - **Trace.** Every step, model call, retry, rate wait, schema rejection, tool call and result, checker verdict and feedback message is an event with a sequence number and time.
   The web app shows it live, steps through it, replays it, and saves the whole run (trace and note) as JSON that it can open again.
   Token usage is summed when the endpoint reports it.
@@ -79,17 +81,23 @@ node src/cli/main.ts run --issue 43 --note note.md --trace trace.json
 A live run with your own key, from the command line (the key is read only from the environment):
 
 ```sh
-export TRIAGE_DESK_API_KEY=...
-node src/cli/main.ts run --issue 42 --live --model <model> [--base-url https://api.openai.com/v1] [--json-mode]
+export TRIAGE_DESK_API_KEY=...            # your key
+MODEL=your-model-name                     # the model name your endpoint expects
+node src/cli/main.ts run --issue 42 --live --model "$MODEL"
 ```
 
+Optional: `--base-url` for another OpenAI-compatible endpoint (default `https://api.openai.com/v1`), and `--json-mode` to ask it for JSON replies.
+
 Triage your own repository: build a snapshot from a local checkout and its issues, then run live from the command line, or load the snapshot in the web app ("Load your own repository snapshot") and run there with your key.
+The snapshot builder reads text files only, skips dependency and build folders and lockfiles, and does not follow symbolic links, so nothing outside the checkout is read.
 
 ```sh
-gh issue list --state all --limit 500 --json number,title,body,state,labels > issues.json
+REPO=you/your-repo                        # the repository on GitHub
+SHA=$(git -C ../your-repo rev-parse HEAD) # the commit of your local checkout
+gh issue list --repo "$REPO" --state all --limit 500 --json number,title,body,state,labels > issues.json
 node src/cli/main.ts snapshot --dir ../your-repo --issues issues.json --name your-repo --out your-repo.json \
-  --blob-url https://github.com/you/your-repo/blob/<sha> --issues-url https://github.com/you/your-repo/issues
-node src/cli/main.ts run --snapshot your-repo.json --issue-file new-issue.json --live --model <model>
+  --blob-url "https://github.com/$REPO/blob/$SHA" --issues-url "https://github.com/$REPO/issues"
+node src/cli/main.ts run --snapshot your-repo.json --issue-file new-issue.json --live --model "$MODEL"
 ```
 
 Checks, the same as CI:
@@ -98,7 +106,7 @@ Checks, the same as CI:
 pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm smoke
 ```
 
-`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: keyboard-only run of sample #41, evidence dialog, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
+`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: keyboard-only run of sample #41, the status line announcing the claim the checker rejects, evidence dialog and focus returning to its button, visible focus on the file-loading labels, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
 Set `CHROMIUM_PATH` if Chromium is not found.
 
 ## Live mode and your key
@@ -122,6 +130,7 @@ Set `CHROMIUM_PATH` if Chromium is not found.
 - **No live model run is shown in this repository or its demo.** Live mode is tested against fake endpoints only (in unit tests and in the browser smoke test); it has not been run against a real provider by this project.
   Prompt quality with real models is unmeasured.
 - **Small repositories.** The snapshot holds file text in memory (up to 2,000 text files of up to 200 KB each).
+  An issue body longer than 20,000 characters is cut to that length, with a note at the end saying so; GitHub allows up to 65,536.
   There is no embedding search; BM25 misses synonyms.
 - **The sample is synthetic.** `ferryq` and its issues were written for this project.
   Real issue text from public repositories was not used, because issue text is owned by its authors and is not covered by a repository's licence.

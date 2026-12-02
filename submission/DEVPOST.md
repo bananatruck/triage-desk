@@ -46,9 +46,10 @@ The same pipeline runs from the command line, and a `snapshot` command builds a 
   A client-side rate gate, a per-run model-call budget, a per-request timeout and cancellation bound every run.
   Tool errors (an unknown file, a range past the end) go back to the model as results it can act on.
 - **Retrieval.** BM25 over overlapping 24-line windows of every file and over earlier issues, with identifiers split on camelCase and snake_case.
-- **Prompt injection.** Issue text and tool results are fenced as data; and even a model steered by a hostile issue cannot get an unsupported claim past the checker.
-- **Tests.** 95 Vitest tests in 13 files cover the validator, retrieval, every tool, every checker rule, retries with a fake clock, the rate gate, the step runner, all three scripted samples end to end, a live run against a fake endpoint (including a check that the key never appears in the trace or note), the note, saved runs and the command line.
-  A browser smoke test drives the production build in Chromium at 1440 and 390 pixels wide (28 checks, keyboard-only run, evidence dialog, live mode against a fake endpoint, loading a snapshot).
+- **Prompt injection.** Issue text and tool results are fenced as data.
+  A model steered by a hostile issue still cannot cite a quote, file, line, identifier, number or issue that is not there; it can still draw a wrong conclusion from a correct quote, which the checker does not catch.
+- **Tests.** 135 Vitest tests in 14 files cover the validator, retrieval, every tool, every checker rule, retries with a fake clock, the rate gate, the step runner, all three scripted samples end to end, a live run against a fake endpoint (including a check that the key never appears in the trace or note), the note, saved runs, the command line and the static server used by the smoke test.
+  A browser smoke test drives the production build in Chromium at 1440 and 390 pixels wide (40 checks, keyboard-only run, evidence dialog and focus return, the status announcement of a rejected claim, live mode against a fake endpoint, loading a snapshot).
   GitHub Actions runs lint, type-check, tests, build and the smoke test on every push.
 
 AI coding agents built this project, directed by Kesh, who chose the idea and what ships.

@@ -1,5 +1,8 @@
 // Text helpers shared by retrieval, tools and the evidence checker.
 
+/** Extensions of the files a snapshot holds; the checker treats a name ending in one of them as a file path. */
+export const TEXT_FILE_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'md', 'py', 'rs', 'go', 'java', 'kt', 'rb', 'php', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'swift', 'toml', 'yml', 'yaml', 'sh', 'txt'] as const
+
 /** Splits text into lines the way an editor numbers them (line 1 is index 0). */
 export function splitLines(text: string): string[] {
   const lines = text.split(/\r?\n/)
@@ -17,7 +20,8 @@ const LINE_NUMBER_PREFIX = /^\s*\d+\s*\|\s?/
 
 /**
  * Normalises text for quote matching: drops the line-number prefix a quote copied from a tool result
- * may carry, unifies quote characters and dashes, and collapses all whitespace to single spaces.
+ * may carry, composes Unicode (NFC) so an accented letter matches however it was encoded, unifies quote
+ * characters and dashes, and collapses all whitespace to single spaces.
  */
 export function normalize(text: string): string {
   const lines = text.split(/\r?\n/)
@@ -26,6 +30,7 @@ export function normalize(text: string): string {
     : lines
   return stripped
     .join('\n')
+    .normalize('NFC')
     .replace(/[\u2018\u2019\u201B]/g, "'")
     .replace(/[\u201C\u201D\u201F]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, '-')
@@ -64,7 +69,10 @@ export function tokenize(text: string): string[] {
   return out
 }
 
-/** Numbers as written in prose or code, with digit separators removed: "30_000" and "30,000" both give "30000". */
+/**
+ * Numbers as written in prose or code, with digit separators removed: "30_000" and "30,000" both give "30000".
+ * A comma counts as a separator only when exactly three digits follow it, so "f(1,2)" gives "1" and "2", not "12".
+ */
 export function numbersIn(text: string): string[] {
-  return (text.match(/\d[\d_,]*(?:\.\d+)*/g) ?? []).map((n) => n.replace(/[_,]/g, '').replace(/\.$/, ''))
+  return (text.match(/\d+(?:_\d+)*(?:,\d{3}(?!\d))*(?:\.\d+)*/g) ?? []).map((n) => n.replace(/[_,]/g, ''))
 }

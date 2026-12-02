@@ -92,7 +92,7 @@ describe('failure handling', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toMatchObject({ name: 'StepFailedError', step: 'classify', details: ['reply contains no JSON object'] })
-    expect(result.trace.events.filter((e) => e.type === 'reply.rejected').map((e) => e.retriesLeft)).toEqual([1, 0, 0])
+    expect(result.trace.events.filter((e) => e.type === 'reply.rejected').map((e) => e.retriesLeft)).toEqual([2, 1, 0])
     expect(result.trace.events.at(-1)).toMatchObject({ type: 'run.end', ok: false, error: { step: 'classify' } })
   })
 
@@ -156,6 +156,38 @@ describe('failure handling', () => {
     expect(result.note.duplicates).toEqual([])
     expect(result.note.replyProblems).toEqual(['reply names issue #1, but no claim it cites is about #1'])
     expect(renderMarkdown(result.note)).toContain('> Do not post as is.')
+  })
+
+  it('accepts a revision that drops every finding the checker rejected, as the feedback allows', async () => {
+    const fin = (step: 'classify' | 'investigate' | 'draft', result: unknown): ScriptEntry => ({ step, reply: JSON.stringify({ action: 'final', result }) })
+    const short = { id: 'F1', text: 'The readme title is tiny.', evidence: [{ kind: 'file', path: 'README.md', startLine: 1, endLine: 1, quote: '# tiny' }] }
+    const script: ScriptEntry[] = [
+      fin('classify', { kind: 'docs', component: 'readme', summary: 's', searchTerms: ['readme'] }),
+      fin('investigate', { findings: [short] }),
+      fin('investigate', { findings: [] }),
+      fin('draft', { labels: ['bug'], reply: 'Thanks.', cites: [] }),
+    ]
+    const issue = { number: 50, title: 'Typo zebra', body: 'Quokka.', state: 'open' as const, labels: [] }
+    const result = await runTriage({ snapshot: tinySnapshot(), issue, model: new ScriptedModelClient(script), clock: fakeClock() })
+    if (!result.ok) throw new Error(result.error.message)
+    expect(result.trace.events.filter((e) => e.type === 'reply.rejected')).toEqual([])
+    expect(result.note.findings).toEqual([])
+    expect(result.note.sentBack.map((r) => r.claim.id)).toEqual(['F1'])
+    expect(result.note.rejected).toEqual([])
+  })
+
+  it('accepts a draft with no labels when the repository has no labels to choose from', async () => {
+    const fin = (step: 'classify' | 'investigate' | 'draft', result: unknown): ScriptEntry => ({ step, reply: JSON.stringify({ action: 'final', result }) })
+    const script: ScriptEntry[] = [
+      fin('classify', { kind: 'docs', component: 'readme', summary: 's', searchTerms: ['readme'] }),
+      fin('investigate', { findings: [] }),
+      fin('draft', { labels: [], reply: 'Thanks.', cites: [] }),
+    ]
+    const issue = { number: 50, title: 'Typo zebra', body: 'Quokka.', state: 'open' as const, labels: [] }
+    const result = await runTriage({ snapshot: tinySnapshot({ labels: [] }), issue, model: new ScriptedModelClient(script), clock: fakeClock() })
+    if (!result.ok) throw new Error(result.error.message)
+    expect(result.note.labels).toEqual([])
+    expect(renderMarkdown(result.note)).toContain('**Labels:** none')
   })
 
   it('skips the duplicate step when no earlier issue shares a term', async () => {

@@ -1,36 +1,74 @@
 // Saved runs and evidence lookup for the web app. No DOM here, so it is tested like the core.
 
-import type { RunResult } from '../core/pipeline.ts'
+import { classificationSchema, DUPLICATE_VERDICTS, type RunResult } from '../core/pipeline.ts'
+import { arr, bool, literal, obj, oneOf, optional, str, type Schema } from '../core/schema.ts'
 import type { TraceEvent } from '../core/trace.ts'
 import { splitLines } from '../core/text.ts'
-import type { Evidence, Issue, Snapshot } from '../core/types.ts'
+import { claimSchema, issueSchema, STEP_NAMES, type Evidence, type Issue, type Snapshot } from '../core/types.ts'
 
 export interface SavedRun {
   version: 1
   result: RunResult
 }
 
-const EVENT_TYPES = new Set<TraceEvent['type']>([
-  'run.start',
-  'step.start',
-  'step.skip',
-  'rate.wait',
-  'model.request',
-  'model.reply',
-  'model.retry',
-  'reply.rejected',
-  'tool.call',
-  'tool.result',
-  'check',
-  'check.reply',
-  'feedback',
-  'step.end',
-  'run.end',
-])
+const num: Schema<number> = {
+  description: 'number',
+  parse: (v, path = '') => (typeof v === 'number' && Number.isFinite(v) ? { ok: true, value: v } : { ok: false, errors: [`${path || 'value'}: expected number`] }),
+}
+const anything: Schema<unknown> = { description: 'any', parse: (v) => ({ ok: true, value: v }) }
+const step = oneOf(STEP_NAMES)
+const strings = arr(str())
+const tokens = optional(obj({ input: num, output: num }))
+const at = { seq: num, t: num }
+
+/** What each event must hold for the trace list (describe) and the detail view to draw it. */
+const EVENT_SCHEMAS: Record<TraceEvent['type'], Schema<unknown>> = {
+  'run.start': obj({ type: literal('run.start'), ...at, mode: oneOf(['live', 'scripted'] as const), label: str(), issue: num, snapshot: str(), synthetic: bool() }),
+  'step.start': obj({ type: literal('step.start'), ...at, step, detail: optional(str()) }),
+  'step.skip': obj({ type: literal('step.skip'), ...at, step, reason: str() }),
+  'rate.wait': obj({ type: literal('rate.wait'), ...at, step, waitMs: num }),
+  'model.request': obj({ type: literal('model.request'), ...at, step, call: num, messages: num, chars: num }),
+  'model.reply': obj({ type: literal('model.reply'), ...at, step, call: num, text: str(), usage: optional(obj({ inputTokens: num, outputTokens: num })) }),
+  'model.retry': obj({ type: literal('model.retry'), ...at, step, attempt: num, error: str(), waitMs: num, reason: oneOf(['retry-after', 'backoff'] as const) }),
+  'reply.rejected': obj({ type: literal('reply.rejected'), ...at, step, errors: strings, retriesLeft: num }),
+  'tool.call': obj({ type: literal('tool.call'), ...at, step, tool: str(), args: optional(anything) }),
+  'tool.result': obj({ type: literal('tool.result'), ...at, step, tool: str(), ok: bool(), summary: str(), text: str() }),
+  check: obj({ type: literal('check'), ...at, step, claim: claimSchema, ok: bool(), reasons: strings }),
+  'check.reply': obj({ type: literal('check.reply'), ...at, step, ok: bool(), reasons: strings }),
+  feedback: obj({ type: literal('feedback'), ...at, step, message: str() }),
+  'step.end': obj({ type: literal('step.end'), ...at, step, output: optional(anything) }),
+  'run.end': obj({
+    type: literal('run.end'),
+    ...at,
+    ok: bool(),
+    error: optional(obj({ name: str(), message: str(), step: optional(step) })),
+    modelCalls: num,
+    tokens,
+  }),
+}
+
+const checkedClaim = obj({ step, claim: claimSchema, reasons: strings })
+
+/** Every field of the note that the page or the Markdown export reads. */
+const noteSchema = obj({
+  issue: issueSchema,
+  snapshot: obj({ name: str(), synthetic: bool(), blobUrl: optional(str()), issuesUrl: optional(str()) }),
+  mode: oneOf(['live', 'scripted'] as const),
+  modelLabel: str(),
+  classification: classificationSchema,
+  findings: arr(claimSchema),
+  duplicates: arr(obj({ number: num, title: str(), state: oneOf(['open', 'closed'] as const), verdict: oneOf(DUPLICATE_VERDICTS), claim: optional(claimSchema) })),
+  labels: strings,
+  reply: str(),
+  replyProblems: strings,
+  sentBack: arr(checkedClaim),
+  rejected: arr(checkedClaim),
+})
 
 /**
- * Reads a file saved with "Download run". Checks the structure the viewer relies on and returns a reason
- * instead of throwing. It does not re-verify the claims: a saved run shows what that run recorded.
+ * Reads a file saved with "Download run". Checks every field the viewer draws, so an older or damaged file
+ * is refused with a reason instead of breaking the page part way through. It does not re-verify the claims:
+ * a saved run shows what that run recorded.
  */
 export function parseSavedRun(text: string): SavedRun | string {
   let data: unknown
@@ -44,20 +82,39 @@ export function parseSavedRun(text: string): SavedRun | string {
   const events = d.result.trace?.events
   if (d.result.trace?.version !== 1 || !Array.isArray(events) || events.length === 0) return 'it has no trace events'
   for (const [i, e] of events.entries()) {
-    const ev = e as { type?: unknown; seq?: unknown; t?: unknown }
-    if (typeof ev?.type !== 'string' || !EVENT_TYPES.has(ev.type as TraceEvent['type']) || typeof ev.seq !== 'number' || typeof ev.t !== 'number') {
-      return `trace event ${i + 1} is not a known event`
-    }
+    const type = (e as { type?: unknown } | null)?.type
+    const schema = typeof type === 'string' && Object.hasOwn(EVENT_SCHEMAS, type) ? EVENT_SCHEMAS[type as TraceEvent['type']] : undefined
+    if (!schema) return `trace event ${i + 1} is not a known event`
+    const parsed = schema.parse(e)
+    if (!parsed.ok) return `trace event ${i + 1} (${type as string}) is damaged: ${parsed.errors[0]}`
   }
   if (d.result.ok === true) {
-    const note = d.result.note as { issue?: unknown; findings?: unknown; duplicates?: unknown; rejected?: unknown; classification?: unknown } | undefined
-    if (!note || typeof note.issue !== 'object' || !Array.isArray(note.findings) || !Array.isArray(note.duplicates) || !Array.isArray(note.rejected) || !Array.isArray((note as { sentBack?: unknown }).sentBack) || typeof note.classification !== 'object') {
-      return 'its note is incomplete'
-    }
+    const note = noteSchema.parse(d.result.note, 'note')
+    if (!note.ok) return `its note is incomplete: ${note.errors[0]}`
   } else if (d.result.ok === false) {
     if (typeof (d.result.error as { message?: unknown } | undefined)?.message !== 'string') return 'its error is incomplete'
   } else return 'it does not say whether the run succeeded'
   return data as SavedRun
+}
+
+/** The repository and issue a run's evidence is looked up in. */
+export interface RunContext {
+  snapshot: Snapshot
+  issue: Issue | undefined
+}
+
+/**
+ * Where to look up the evidence of the run on screen. A run made in this tab keeps the snapshot and issue it
+ * ran on, even after another snapshot is loaded. An opened file uses the page's snapshot only when it has the
+ * name the run recorded, and its own copy of the issue; otherwise nothing is looked up and the recorded quote is shown.
+ */
+export function evidenceContext(inTab: RunContext | undefined, result: RunResult | undefined, page: Snapshot): RunContext | undefined {
+  if (inTab) return inTab
+  if (!result) return undefined
+  const first = result.trace.events[0]
+  const name = result.ok ? result.note.snapshot.name : first?.type === 'run.start' ? first.snapshot : undefined
+  if (name !== page.name) return undefined
+  return { snapshot: page, issue: result.ok ? result.note.issue : undefined }
 }
 
 export interface CitedLine {

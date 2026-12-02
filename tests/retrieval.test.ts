@@ -19,6 +19,10 @@ describe('text', () => {
   it('reads numbers with separators the same way', () => {
     expect(numbersIn('30_000 and 30,000 and 0.6.2.')).toEqual(['30000', '30000', '0.6.2'])
   })
+  it('keeps numbers separated by a comma apart unless the comma groups thousands', () => {
+    expect(numbersIn('f(1,2) and [1,2,3]')).toEqual(['1', '2', '1', '2', '3'])
+    expect(numbersIn('1,234,567 items, then 1,2345')).toEqual(['1234567', '1', '2345'])
+  })
   it('numbers lines with aligned widths', () => {
     expect(numbered(['a', 'b'], 9)).toBe('   9 | a\n  10 | b')
     expect(splitLines('a\nb\n')).toEqual(['a', 'b'])

@@ -152,6 +152,29 @@ describe('HttpModelClient', () => {
     await expect(c401.complete(req)).rejects.toMatchObject({ name: 'FatalModelError', status: 401, message: 'request refused (HTTP 401): invalid key' })
   })
 
+  it('releases the body of a 429 or 5xx reply before retrying, so retries do not leave connections held open', async () => {
+    for (const status of [429, 503]) {
+      let cancelled = false
+      const body = new ReadableStream({ cancel: () => void (cancelled = true) })
+      const client = new HttpModelClient({ ...base, fetch: fakeFetch(() => new Response(body, { status })).fn })
+      await expect(client.complete({ step: 'classify', messages: [] })).rejects.toThrow()
+      expect(cancelled).toBe(true)
+    }
+  })
+
+  it('does not wait for a body whose cancellation never settles before reporting a 429', async () => {
+    const body = new ReadableStream({ cancel: () => new Promise<void>(() => {}) })
+    const client = new HttpModelClient({ ...base, fetch: fakeFetch(() => new Response(body, { status: 429 })).fn })
+    await expect(client.complete({ step: 'classify', messages: [] })).rejects.toBeInstanceOf(RateLimitError)
+  })
+
+  it('removes the key from an error body that echoes it, so it cannot reach the trace, a saved run or the terminal', async () => {
+    const echo = new HttpModelClient({ ...base, fetch: fakeFetch(() => new Response('Incorrect API key provided: k-123. Check k-123.', { status: 401 })).fn })
+    await expect(echo.complete({ step: 'classify', messages: [] })).rejects.toMatchObject({
+      message: 'request refused (HTTP 401): Incorrect API key provided: [key removed]. Check [key removed].',
+    })
+  })
+
   it('treats a network failure and a reply without content as transient', async () => {
     const req = { step: 'classify' as const, messages: [] }
     const down = new HttpModelClient({ ...base, fetch: fakeFetch(() => Promise.reject(new TypeError('failed to fetch'))).fn })
@@ -168,11 +191,37 @@ describe('HttpModelClient', () => {
     await expect(client.complete({ step: 'classify', messages: [] })).rejects.toThrow('no reply within 20 ms')
   })
 
+  it('keeps the timeout and Cancel armed while the body is read, so a body that stalls after the headers cannot hang the run', async () => {
+    // Like a real fetch: the headers arrive, then the body stream errors only when the request signal aborts.
+    const stalled = () =>
+      fakeFetch(
+        (_u, init) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode('{"choices": ['))
+                init.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')))
+              },
+            }),
+            { status: 200 },
+          ),
+      )
+    const req = { step: 'classify' as const, messages: [] }
+    await expect(new HttpModelClient({ ...base, fetch: stalled().fn, timeoutMs: 20 }).complete(req)).rejects.toThrow('no reply within 20 ms')
+    const cancel = new AbortController()
+    const pending = new HttpModelClient({ ...base, fetch: stalled().fn, timeoutMs: 60_000 }).complete(req, cancel.signal)
+    setTimeout(() => cancel.abort(), 10)
+    await expect(pending).rejects.toBeInstanceOf(CancelledError)
+  })
+
   it('refuses plain http except on localhost, and a missing key or model', () => {
     expect(() => new HttpModelClient({ ...base, baseUrl: 'http://example.test/v1' })).toThrow('https')
     expect(() => new HttpModelClient({ ...base, baseUrl: 'http://localhost:11434/v1' })).not.toThrow()
     expect(() => new HttpModelClient({ ...base, apiKey: ' ' })).toThrow('API key')
     expect(() => new HttpModelClient({ ...base, model: '' })).toThrow('model name')
+    for (const baseUrl of ['https://', 'https://bad host/v1']) {
+      expect(() => new HttpModelClient({ ...base, baseUrl })).toThrow(new FatalModelError(`the endpoint ${JSON.stringify(baseUrl)} is not a valid URL`))
+    }
   })
 })
 

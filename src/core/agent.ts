@@ -131,9 +131,10 @@ export class StepSession<T> {
       if (errors === 'continue') continue
       if (errors.ok) return errors.value
       invalid++
-      const left = this.limits.maxInvalidReplies - invalid
+      // maxInvalidReplies corrective attempts follow the first answer, so after `invalid` rejections this many remain.
+      const left = this.limits.maxInvalidReplies + 1 - invalid
       this.recorder.emit({ type: 'reply.rejected', step: this.step, errors: errors.errors, retriesLeft: Math.max(0, left) })
-      if (left < 0) {
+      if (left <= 0) {
         throw new StepFailedError(this.step, `${this.step}: no valid reply after ${invalid} attempts`, errors.errors)
       }
       this.messages.push({
@@ -144,7 +145,7 @@ export class StepSession<T> {
   }
 
   private handle(text: string): 'continue' | { ok: true; value: T } | { ok: false; errors: string[] } {
-    const json = extractJson(text)
+    const json = extractJson(text, (v) => typeof v === 'object' && v !== null && 'action' in v)
     if (!json.ok) return json
     const env = envelope.parse(json.value)
     if (!env.ok) return env

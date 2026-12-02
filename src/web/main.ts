@@ -1,12 +1,12 @@
 import './style.css'
 import { HttpModelClient, ScriptedModelClient, type ModelClient } from '../core/model.ts'
 import { runTriage, type RunResult, type TriageNote } from '../core/pipeline.ts'
-import { evidenceLabel, renderMarkdown } from '../core/render.ts'
+import { evidenceLabel, renderMarkdown, replyParts } from '../core/render.ts'
 import { describe, type TraceEvent } from '../core/trace.ts'
 import { snapshotSchema, type Claim, type Evidence, type Issue, type Snapshot } from '../core/types.ts'
 import { SAMPLE_ISSUES, SAMPLE_SNAPSHOT, SCRIPTS } from '../samples/index.ts'
 import { append, clear, h, inlineCode } from './dom.ts'
-import { citedText, parseSavedRun, type SavedRun } from './saved.ts'
+import { citedText, evidenceContext, parseSavedRun, type RunContext, type SavedRun } from './saved.ts'
 
 /** The repository being triaged: the bundled synthetic sample, or a snapshot the user loads. */
 let snapshot: Snapshot = SAMPLE_SNAPSHOT
@@ -25,10 +25,12 @@ interface State {
   selected: number
   follow: boolean
   result: RunResult | undefined
+  /** The snapshot and issue of the run made in this tab; undefined for a run opened from a file. */
+  run: RunContext | undefined
   replayTimer: number | undefined
 }
 
-const state: State = { issue: 41, mode: 'scripted', controller: undefined, events: [], selected: -1, follow: true, result: undefined, replayTimer: undefined }
+const state: State = { issue: 41, mode: 'scripted', controller: undefined, events: [], selected: -1, follow: true, result: undefined, run: undefined, replayTimer: undefined }
 
 // ---------- layout ----------
 
@@ -80,7 +82,8 @@ const issueLegend = h('legend', { id: 'issue-legend' })
 
 const noteEl = h('section', { id: 'note', class: 'panel note', 'aria-labelledby': 'note-heading', tabindex: -1 })
 const traceList = h('ol', { class: 'trace-list', 'aria-label': 'Trace events' })
-const traceDetail = h('div', { class: 'trace-detail', 'aria-live': 'polite' })
+// Not a live region: it is redrawn on every event of a run. The status line announces what matters.
+const traceDetail = h('div', { class: 'trace-detail' })
 const prevButton = h('button', { type: 'button', disabled: true, 'aria-label': 'Previous event' }, 'Previous')
 const nextButton = h('button', { type: 'button', disabled: true, 'aria-label': 'Next event' }, 'Next')
 const replayButton = h('button', { type: 'button', disabled: true }, 'Replay')
@@ -256,6 +259,7 @@ async function run(): Promise<void> {
   state.selected = -1
   state.follow = true
   state.result = undefined
+  state.run = { snapshot, issue }
   clear(traceList)
   clear(traceDetail)
   renderNotePlaceholder('Running...')
@@ -337,6 +341,9 @@ function addEvent(e: TraceEvent): void {
   })
   traceList.append(h('li', {}, button))
   if (state.follow) select(index)
+  if (state.controller && e.type === 'check' && !e.ok) {
+    status.textContent = `Running: claim ${e.claim.id} rejected by the checker (${e.reasons[0] ?? 'no reason given'}).`
+  }
 }
 
 function select(index: number): void {
@@ -443,6 +450,7 @@ loadInput.addEventListener('change', async () => {
   }
   stopReplay()
   state.events = []
+  state.run = undefined
   state.selected = -1
   state.follow = false
   clear(traceList)
@@ -503,16 +511,11 @@ function claimView(claim: Claim, verdict: 'verified' | 'rejected'): HTMLElement 
 }
 
 function replyView(reply: string, note: TriageNote): HTMLElement {
-  const ids = new Map([...note.findings, ...note.duplicates.flatMap((d) => (d.claim ? [d.claim] : []))].map((c) => [c.id, c]))
-  const parts = reply.split(/(\[[A-Za-z][A-Za-z0-9_-]*\])/g).flatMap((part) => {
-    const m = /^\[([A-Za-z][A-Za-z0-9_-]*)\]$/.exec(part)
-    if (m && ids.has(m[1]!)) {
-      const link = h('a', { href: `#claim-${m[1]}`, class: 'marker' }, part)
-      return [link]
-    }
-    return inlineCode(part)
-  })
-  return h('blockquote', { class: 'reply' }, ...parts)
+  const ids = new Set([...note.findings, ...note.duplicates.flatMap((d) => (d.claim ? [d.claim] : []))].map((c) => c.id))
+  const nodes = replyParts(reply, ids).map((p) =>
+    p.kind === 'marker' ? h('a', { href: `#claim-${p.id}`, class: 'marker' }, `[${p.id}]`) : p.kind === 'code' ? h('code', {}, p.text) : document.createTextNode(p.text),
+  )
+  return h('blockquote', { class: 'reply' }, ...nodes)
 }
 
 function renderNote(note: TriageNote): void {
@@ -538,7 +541,7 @@ function renderNote(note: TriageNote): void {
       h('dt', {}, 'Component'),
       h('dd', {}, c.component),
       h('dt', {}, 'Labels'),
-      h('dd', {}, note.labels.map((l) => h('span', { class: 'label' }, l))),
+      h('dd', {}, note.labels.length > 0 ? note.labels.map((l) => h('span', { class: 'label' }, l)) : 'none'),
     ),
     h('p', {}, c.summary),
     h('h3', {}, 'Findings'),
@@ -605,8 +608,8 @@ function openEvidence(ev: Evidence, claim: Claim): void {
   const title = h('h2', { id: 'evidence-title' }, `${claim.id}: ${evidenceLabel(ev)}`)
   const body = h('div', { class: 'evidence-body' })
   // A saved run from another repository cannot be looked up in this page's snapshot.
-  const sameRepo = !state.result?.ok || state.result.note.snapshot.name === snapshot.name
-  const cited = sameRepo ? citedText(ev, snapshot, state.result?.ok ? state.result.note.issue : currentIssue()) : undefined
+  const context = evidenceContext(state.run, state.result, snapshot)
+  const cited = context ? citedText(ev, context.snapshot, context.issue) : undefined
   if (!cited) {
     body.append(h('p', {}, 'The cited text is not available in this page.'), h('p', {}, 'Quote: ', h('mark', {}, ev.quote)))
   } else if (cited.kind === 'file') {
@@ -623,13 +626,6 @@ function openEvidence(ev: Evidence, claim: Claim): void {
   append(dialog, [h('div', { class: 'dialog-head' }, title, close), h('p', { class: 'ctext' }, ...inlineCode(claim.text)), body])
   dialog.showModal()
   dialog.querySelector<HTMLElement>('tr.cited')?.scrollIntoView({ block: 'center' })
-}
-
-/** The issue of the run on screen, read from its first trace event. */
-function currentIssue(): Issue | undefined {
-  const first = state.events[0]
-  if (first?.type !== 'run.start') return undefined
-  return SAMPLE_ISSUES.find((i) => i.number === first.issue) ?? selectedIssue()
 }
 
 function markQuote(text: string, range: [number, number]): Node[] {

@@ -7,10 +7,13 @@
 // reasoning follows from it. A claim that quotes the right line and draws the wrong conclusion in
 // plain words passes. Catching that needs a judgement the checker deliberately does not make.
 
-import { normalize, numbersIn, splitLines } from './text.ts'
+import { normalize, numbersIn, splitLines, TEXT_FILE_EXTENSIONS } from './text.ts'
 import type { CheckVerdict, Claim, Evidence, Issue, Snapshot } from './types.ts'
 
 export const MIN_QUOTE_CHARS = 8
+const EXTENSIONS = TEXT_FILE_EXTENSIONS.join('|')
+/** A file path as claims write it: optional folders, a name that may contain dots, and a known extension. */
+const PATH_SOURCE = `(?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})\\b`
 export const MAX_SPAN_LINES = 40
 
 export interface CheckContext {
@@ -59,12 +62,48 @@ function claimedNumbers(text: string): string[] {
     .replace(/`[^`]*`/g, ' ')
     .replace(/#\d+/g, ' ')
     .replace(/\blines?\s+\d+(\s*[-\u2013]\s*\d+)?/gi, ' ')
-    .replace(/\S+\.(ts|js|tsx|jsx|md|json|py|rs|go)\b(:\d+(-\d+)?)?/g, ' ')
+    .replace(new RegExp(`\\S+\\.(?:${EXTENSIONS})\\b(:\\d+(-\\d+)?)?`, 'gi'), ' ')
   return numbersIn(prose)
 }
 
+const IDENT_CHAR = /[\p{ID_Continue}$]/u
+
+/**
+ * True when `needle` occurs in `haystack` as a whole name: where it starts or ends with an identifier character,
+ * the character next to it in the haystack is not one, so `delay` does not match inside `delayMs`.
+ */
+export function containsName(haystack: string, needle: string): boolean {
+  const checkStart = IDENT_CHAR.test(needle[0] ?? '')
+  const checkEnd = IDENT_CHAR.test(needle.at(-1) ?? '')
+  for (let i = haystack.indexOf(needle); i !== -1; i = haystack.indexOf(needle, i + 1)) {
+    const before = haystack[i - 1] ?? ''
+    const after = haystack[i + needle.length] ?? ''
+    if ((!checkStart || !IDENT_CHAR.test(before)) && (!checkEnd || !IDENT_CHAR.test(after))) return true
+  }
+  return false
+}
+
+/** File names as a snapshot holds them: optional folders, a name that may contain dots (foo.test.ts), and a known extension. */
 function filePaths(text: string): string[] {
-  return [...text.replace(/`/g, ' ').matchAll(/(?:[\w.-]+\/)*[\w-]+\.(?:ts|js|tsx|jsx|md|json|py|rs|go)\b/g)].map((m) => m[0])
+  return [...text.replace(/`/g, ' ').matchAll(new RegExp(`(?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})\\b`, 'gi'))].map((m) => m[0])
+}
+
+/** Lines the claim text points at: "line 12", "lines 12-14", or "path.ts:12" and "path.ts:12-14". */
+function lineRefs(text: string): { label: string; path?: string; start: number; end: number }[] {
+  const out: { label: string; path?: string; start: number; end: number }[] = []
+  const prose = text.replace(/`/g, ' ')
+  for (const m of prose.matchAll(new RegExp(`((?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})):(\\d+)(?:\\s*[-\u2013]\\s*(\\d+))?\\b`, 'gi'))) {
+    const start = Number(m[2])
+    out.push({ label: m[0], path: m[1]!, start, end: m[3] ? Number(m[3]) : start })
+  }
+  // "line 12 of src/a.ts" and "lines 3-4 in a.ts" keep their file, so another file's ranges cannot back them.
+  const qualified = new RegExp(`\\blines?\\s+(\\d+)(?:\\s*[-\u2013]\\s*(\\d+))?(?:\\s+(?:of|in)\\s+(${PATH_SOURCE}))?`, 'gi')
+  for (const m of prose.replace(new RegExp(`\\S+\\.(?:${EXTENSIONS}):\\d+(?:\\s*[-\u2013]\\s*\\d+)?`, 'gi'), ' ').matchAll(qualified)) {
+    const start = Number(m[1])
+    const lines = m[2] ? `lines ${start}-${m[2]}` : `line ${start}`
+    out.push({ label: m[3] ? `${lines} of ${m[3]}` : lines, ...(m[3] ? { path: m[3] } : {}), start, end: m[2] ? Number(m[2]) : start })
+  }
+  return out
 }
 
 function issueRefs(text: string): number[] {
@@ -95,10 +134,10 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
     const all = normalize(cited.map((c) => c.text).join('\n'))
     const allNumbers = new Set(numbersIn(cited.map((c) => c.text).join('\n')))
     for (const span of codeSpans(claim.text)) {
-      if (!all.includes(normalize(span))) reasons.push(`claim mentions \`${span}\`, which is not in the cited text`)
+      if (!containsName(all, normalize(span))) reasons.push(`claim mentions \`${span}\`, which is not in the cited text`)
     }
     for (const id of bareIdentifiers(claim.text)) {
-      if (!all.includes(id)) reasons.push(`claim mentions ${id}, which is not in the cited text`)
+      if (!containsName(all, id)) reasons.push(`claim mentions ${id}, which is not in the cited text`)
     }
     for (const n of claimedNumbers(claim.text)) {
       if (!allNumbers.has(n)) reasons.push(`claim states the number ${n}, which is not in the cited text`)
@@ -107,9 +146,21 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
     for (const p of filePaths(claim.text)) {
       if (![...citedPaths].some((c) => c === p || c.endsWith(`/${p}`))) reasons.push(`claim names ${p} but does not cite it`)
     }
-    const citedIssues = new Set(claim.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])))
+    // Whole references: #4 is not backed by a cited text that mentions only #41.
+    // A line the claim names must lie inside a cited range, of the named file when it names one.
+    const ranges = claim.evidence.flatMap((e) => (e.kind === 'file' ? [e] : []))
+    for (const ref of lineRefs(claim.text)) {
+      const inside = ranges.some(
+        (r) =>
+          (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start <= ref.end && ref.start >= r.startLine && ref.end <= r.endLine,
+      )
+      // With no file cited, the line can only be one the cited issue text states.
+      const stated = ranges.length === 0 && ref.path === undefined && allNumbers.has(String(ref.start)) && allNumbers.has(String(ref.end))
+      if (!inside && !stated) reasons.push(`claim names ${ref.label}, which is outside the cited lines`)
+    }
+    const citedIssues = new Set([...claim.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])), ...issueRefs(all)])
     for (const n of issueRefs(claim.text)) {
-      if (!citedIssues.has(n) && !all.includes(`#${n}`)) reasons.push(`claim names issue #${n} but does not cite it`)
+      if (!citedIssues.has(n)) reasons.push(`claim names issue #${n} but does not cite it`)
     }
   }
 
@@ -132,7 +183,8 @@ export function checkClaims(claims: Claim[], ctx: CheckContext): CheckVerdict[] 
  */
 export function checkReply(reply: string, citedIds: string[], verified: Map<string, Claim>, ctx: CheckContext): string[] {
   const reasons: string[] = []
-  const markers = [...reply.matchAll(/\[([A-Za-z][A-Za-z0-9_-]*)\]/g)].map((m) => m[1]!)
+  // Brackets inside a code span, such as `list[idx]`, are code, not claim markers; the span rule is the page's (replyParts).
+  const markers = [...reply.replace(/`[^`]+`/g, ' ').matchAll(/\[([A-Za-z][A-Za-z0-9_-]*)\]/g)].map((m) => m[1]!)
   for (const id of markers) {
     if (!verified.has(id)) reasons.push(`reply cites [${id}], which is not a verified claim`)
   }

@@ -2,7 +2,7 @@
 
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-import { extname, join, normalize } from 'node:path'
+import { extname, isAbsolute, join, relative } from 'node:path'
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -16,18 +16,30 @@ const TYPES: Record<string, string> = {
 
 export const BASE = '/triage-desk/'
 
+/**
+ * The file under `root` a request path names, or undefined when the path is outside the base, is not valid
+ * percent-encoding, or leads outside `root` (checked as a directory boundary, so dist-private is outside dist).
+ */
+export function fileFor(root: string, requestPath: string): string | undefined {
+  let path: string
+  try {
+    path = decodeURIComponent(new URL(requestPath, 'http://x').pathname)
+  } catch {
+    return undefined
+  }
+  if (!path.startsWith(BASE)) return undefined
+  const file = join(root, path.slice(BASE.length))
+  const rel = relative(root, file)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)) ? file : undefined
+}
+
 export function serveDist(port = 0): Promise<{ server: Server; url: string }> {
   const root = join(import.meta.dirname, '..', 'dist')
   if (!existsSync(join(root, 'index.html'))) throw new Error('dist/index.html is missing; run the build first')
   const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
-    if (!path.startsWith(BASE)) {
+    let file = fileFor(root, req.url ?? '/')
+    if (file === undefined) {
       res.writeHead(404).end()
-      return
-    }
-    let file = normalize(join(root, path.slice(BASE.length)))
-    if (!file.startsWith(root)) {
-      res.writeHead(403).end()
       return
     }
     if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html')
