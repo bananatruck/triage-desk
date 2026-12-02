@@ -183,8 +183,8 @@ export function checkClaims(claims: Claim[], ctx: CheckContext): CheckVerdict[] 
  */
 export function checkReply(reply: string, citedIds: string[], verified: Map<string, Claim>, ctx: CheckContext): string[] {
   const reasons: string[] = []
-  // Brackets inside a code span, such as `list[idx]`, are code, not claim markers.
-  const markers = [...reply.replace(/`[^`]*`/g, ' ').matchAll(/\[([A-Za-z][A-Za-z0-9_-]*)\]/g)].map((m) => m[1]!)
+  // Brackets inside a code span, such as `list[idx]`, are code, not claim markers; the span rule is the page's (replyParts).
+  const markers = [...reply.replace(/`[^`]+`/g, ' ').matchAll(/\[([A-Za-z][A-Za-z0-9_-]*)\]/g)].map((m) => m[1]!)
   for (const id of markers) {
     if (!verified.has(id)) reasons.push(`reply cites [${id}], which is not a verified claim`)
   }

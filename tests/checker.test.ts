@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkClaim, checkClaims, checkReply } from '../src/core/checker.ts'
+import { replyParts } from '../src/core/render.ts'
 import type { Claim } from '../src/core/types.ts'
 import { NEW_ISSUE, tinySnapshot } from './helpers.ts'
 
@@ -168,6 +169,9 @@ describe('checkReply', () => {
 
   it('does not read array indexing inside a code span as a claim marker', () => {
     expect(checkReply('The loop reads `list[idx]` past the end [F1].', ['F1'], verified, ctx)).toEqual([])
+    // The same rule as the page: ``[F1]`` holds a code span with [F1] in it, so it is code there too, not a marker.
+    expect(checkReply('See ``[F7]``.', [], verified, ctx)).toEqual([])
+    expect(replyParts('See ``[F1]``.', new Set(['F1'])).some((p) => p.kind === 'marker')).toBe(false)
   })
 
   it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {
