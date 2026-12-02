@@ -44,6 +44,12 @@ async function scenario(page: Page, url: string, width: number): Promise<void> {
   await page.screenshot({ path: join(outDir, `evidence-${width}.png`) })
   await page.keyboard.press('Escape')
   check((await page.locator('dialog.evidence[open]').count()) === 0, `${width}px: Escape closes the evidence dialog`)
+  check(await link.evaluate((el) => el === document.activeElement), `${width}px: focus returns to the evidence button after Escape`)
+  await page.keyboard.press('Enter')
+  await page.locator('dialog.evidence[open]').waitFor()
+  await page.locator('dialog .close').focus()
+  await page.keyboard.press('Enter')
+  check(await link.evaluate((el) => el === document.activeElement), `${width}px: focus returns to the evidence button after Close`)
 
   // The file inputs are visually hidden behind their labels; a keyboard user must still see where focus is.
   for (const id of ['load-run', 'load-snapshot']) {
