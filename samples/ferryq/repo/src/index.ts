@@ -1,0 +1,6 @@
+export { Queue } from './queue.js'
+export type { QueueOptions, Job, JobOptions } from './queue.js'
+export { UnrecoverableError } from './errors.js'
+export { computeDelay } from './backoff.js'
+export type { BackoffOptions } from './backoff.js'
+export { MemoryStore } from './store/memory.js'

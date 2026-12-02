@@ -1,0 +1,9 @@
+{
+  "name": "ferryq",
+  "version": "0.6.2",
+  "description": "A small in-process job queue with retries, backoff and delayed jobs",
+  "type": "module",
+  "main": "dist/index.js",
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}

@@ -1,0 +1,12 @@
+[
+  { "name": "bug", "description": "Something does not work as documented" },
+  { "name": "feature", "description": "A request for new behaviour" },
+  { "name": "question", "description": "A usage question" },
+  { "name": "docs", "description": "Documentation is missing or wrong" },
+  { "name": "duplicate", "description": "Already reported in another issue" },
+  { "name": "scheduler", "description": "Delayed jobs and timers" },
+  { "name": "retries", "description": "Attempts, backoff and failing jobs" },
+  { "name": "store", "description": "Where jobs are kept" },
+  { "name": "needs-repro", "description": "Needs a minimal reproduction" },
+  { "name": "good first issue", "description": "Small and well defined" }
+]
