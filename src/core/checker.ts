@@ -12,6 +12,8 @@ import type { CheckVerdict, Claim, Evidence, Issue, Snapshot } from './types.ts'
 
 export const MIN_QUOTE_CHARS = 8
 const EXTENSIONS = TEXT_FILE_EXTENSIONS.join('|')
+/** A file path as claims write it: optional folders, a name that may contain dots, and a known extension. */
+const PATH_SOURCE = `(?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})\\b`
 export const MAX_SPAN_LINES = 40
 
 export interface CheckContext {
@@ -94,9 +96,12 @@ function lineRefs(text: string): { label: string; path?: string; start: number; 
     const start = Number(m[2])
     out.push({ label: m[0], path: m[1]!, start, end: m[3] ? Number(m[3]) : start })
   }
-  for (const m of prose.replace(new RegExp(`\\S+\\.(?:${EXTENSIONS}):\\d+(?:\\s*[-\u2013]\\s*\\d+)?`, 'gi'), ' ').matchAll(/\blines?\s+(\d+)(?:\s*[-\u2013]\s*(\d+))?/gi)) {
+  // "line 12 of src/a.ts" and "lines 3-4 in a.ts" keep their file, so another file's ranges cannot back them.
+  const qualified = new RegExp(`\\blines?\\s+(\\d+)(?:\\s*[-\u2013]\\s*(\\d+))?(?:\\s+(?:of|in)\\s+(${PATH_SOURCE}))?`, 'gi')
+  for (const m of prose.replace(new RegExp(`\\S+\\.(?:${EXTENSIONS}):\\d+(?:\\s*[-\u2013]\\s*\\d+)?`, 'gi'), ' ').matchAll(qualified)) {
     const start = Number(m[1])
-    out.push({ label: m[2] ? `lines ${start}-${m[2]}` : `line ${start}`, start, end: m[2] ? Number(m[2]) : start })
+    const lines = m[2] ? `lines ${start}-${m[2]}` : `line ${start}`
+    out.push({ label: m[3] ? `${lines} of ${m[3]}` : lines, ...(m[3] ? { path: m[3] } : {}), start, end: m[2] ? Number(m[2]) : start })
   }
   return out
 }
@@ -146,7 +151,8 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
     const ranges = claim.evidence.flatMap((e) => (e.kind === 'file' ? [e] : []))
     for (const ref of lineRefs(claim.text)) {
       const inside = ranges.some(
-        (r) => (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start >= r.startLine && ref.end <= r.endLine,
+        (r) =>
+          (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start <= ref.end && ref.start >= r.startLine && ref.end <= r.endLine,
       )
       // With no file cited, the line can only be one the cited issue text states.
       const stated = ranges.length === 0 && ref.path === undefined && allNumbers.has(String(ref.start)) && allNumbers.has(String(ref.end))
