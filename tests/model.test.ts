@@ -168,6 +168,29 @@ describe('HttpModelClient', () => {
     await expect(client.complete({ step: 'classify', messages: [] })).rejects.toThrow('no reply within 20 ms')
   })
 
+  it('keeps the timeout and Cancel armed while the body is read, so a body that stalls after the headers cannot hang the run', async () => {
+    // Like a real fetch: the headers arrive, then the body stream errors only when the request signal aborts.
+    const stalled = () =>
+      fakeFetch(
+        (_u, init) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode('{"choices": ['))
+                init.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')))
+              },
+            }),
+            { status: 200 },
+          ),
+      )
+    const req = { step: 'classify' as const, messages: [] }
+    await expect(new HttpModelClient({ ...base, fetch: stalled().fn, timeoutMs: 20 }).complete(req)).rejects.toThrow('no reply within 20 ms')
+    const cancel = new AbortController()
+    const pending = new HttpModelClient({ ...base, fetch: stalled().fn, timeoutMs: 60_000 }).complete(req, cancel.signal)
+    setTimeout(() => cancel.abort(), 10)
+    await expect(pending).rejects.toBeInstanceOf(CancelledError)
+  })
+
   it('refuses plain http except on localhost, and a missing key or model', () => {
     expect(() => new HttpModelClient({ ...base, baseUrl: 'http://example.test/v1' })).toThrow('https')
     expect(() => new HttpModelClient({ ...base, baseUrl: 'http://localhost:11434/v1' })).not.toThrow()

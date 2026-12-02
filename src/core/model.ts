@@ -221,45 +221,59 @@ export class HttpModelClient implements ModelClient {
 
   async complete(req: ModelRequest, signal?: AbortSignal): Promise<ModelReply> {
     const url = `${this.opts.baseUrl.replace(/\/+$/, '')}/chat/completions`
+    const timeoutMs = this.opts.timeoutMs ?? 60_000
     const timeout = new AbortController()
-    const timer = setTimeout(() => timeout.abort(), this.opts.timeoutMs ?? 60_000)
+    const timer = setTimeout(() => timeout.abort(), timeoutMs)
     const onAbort = () => timeout.abort()
     signal?.addEventListener('abort', onAbort, { once: true })
-    let res: Response
+    /** Why the request was stopped, if it was: the caller cancelled it, or it ran past the timeout. */
+    const stopped = (): Error | undefined => {
+      if (signal?.aborted) return new CancelledError()
+      if (timeout.signal.aborted) return new TransientError(`no reply within ${timeoutMs} ms`)
+      return undefined
+    }
+    // The timeout and the caller's signal stay armed until the body has been read: headers can arrive
+    // long before the body does, and a body that stalls must not hang the run.
     try {
-      res = await this.fetchFn(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${this.opts.apiKey}` },
-        body: JSON.stringify({
-          model: this.opts.model,
-          messages: req.messages,
-          temperature: this.opts.temperature ?? 0,
-          ...(this.opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-        }),
-        signal: timeout.signal,
-      })
-    } catch (err) {
-      if (signal?.aborted) throw new CancelledError()
-      if (timeout.signal.aborted) throw new TransientError(`no reply within ${this.opts.timeoutMs ?? 60_000} ms`)
-      throw new TransientError(`network error: ${err instanceof Error ? err.message : String(err)}`)
+      let res: Response
+      try {
+        res = await this.fetchFn(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${this.opts.apiKey}` },
+          body: JSON.stringify({
+            model: this.opts.model,
+            messages: req.messages,
+            temperature: this.opts.temperature ?? 0,
+            ...(this.opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+          }),
+          signal: timeout.signal,
+        })
+      } catch (err) {
+        throw stopped() ?? new TransientError(`network error: ${err instanceof Error ? err.message : String(err)}`)
+      }
+      if (res.status === 429) throw new RateLimitError(parseRetryAfter(res.headers.get('retry-after'), this.clock.now()))
+      if (res.status >= 500) throw new TransientError(`server error (HTTP ${res.status})`)
+      if (!res.ok) {
+        const text = await res.text().catch(() => '')
+        const halted = stopped()
+        if (halted) throw halted
+        const detail = text.slice(0, 300)
+        throw new FatalModelError(`request refused (HTTP ${res.status})${detail ? `: ${detail}` : ''}`, res.status)
+      }
+      const body: unknown = await res.json().catch(() => undefined)
+      const halted = stopped()
+      if (halted) throw halted
+      const choice = (body as { choices?: { message?: { content?: unknown } }[] } | undefined)?.choices?.[0]
+      const text = choice?.message?.content
+      if (typeof text !== 'string') throw new TransientError('reply had no message content')
+      const usage = (body as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } }).usage
+      return typeof usage?.prompt_tokens === 'number' && typeof usage.completion_tokens === 'number'
+        ? { text, usage: { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens } }
+        : { text }
     } finally {
       clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
     }
-    if (res.status === 429) throw new RateLimitError(parseRetryAfter(res.headers.get('retry-after'), this.clock.now()))
-    if (res.status >= 500) throw new TransientError(`server error (HTTP ${res.status})`)
-    if (!res.ok) {
-      const detail = (await res.text().catch(() => '')).slice(0, 300)
-      throw new FatalModelError(`request refused (HTTP ${res.status})${detail ? `: ${detail}` : ''}`, res.status)
-    }
-    const body: unknown = await res.json().catch(() => undefined)
-    const choice = (body as { choices?: { message?: { content?: unknown } }[] } | undefined)?.choices?.[0]
-    const text = choice?.message?.content
-    if (typeof text !== 'string') throw new TransientError('reply had no message content')
-    const usage = (body as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } }).usage
-    return typeof usage?.prompt_tokens === 'number' && typeof usage.completion_tokens === 'number'
-      ? { text, usage: { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens } }
-      : { text }
   }
 }
 
