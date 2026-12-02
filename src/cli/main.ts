@@ -2,7 +2,7 @@
 // Command-line entry point. Runs the same pipeline as the web app.
 
 import { readFileSync, writeFileSync } from 'node:fs'
-import { parseArgs } from 'node:util'
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util'
 import { HttpModelClient, ScriptedModelClient, type ModelClient } from '../core/model.ts'
 import { runTriage } from '../core/pipeline.ts'
 import { renderMarkdown } from '../core/render.ts'
@@ -35,6 +35,16 @@ function fail(message: string): never {
   process.exit(2)
 }
 
+/** parseArgs, with a mistyped option or a missing value reported as a usage error rather than a crash. */
+function parseOptions<O extends ParseArgsOptionsConfig>(argv: string[], options: O) {
+  try {
+    return parseArgs({ args: argv, options })
+  } catch (err) {
+    if ((err as { code?: unknown }).code?.toString().startsWith('ERR_PARSE_ARGS_')) return fail((err as Error).message)
+    throw err
+  }
+}
+
 function readJson(path: string): unknown {
   try {
     return JSON.parse(readFileSync(path, 'utf8')) as unknown
@@ -44,21 +54,18 @@ function readJson(path: string): unknown {
 }
 
 async function run(argv: string[]): Promise<number> {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      issue: { type: 'string' },
-      'issue-file': { type: 'string' },
-      snapshot: { type: 'string' },
-      live: { type: 'boolean', default: false },
-      'base-url': { type: 'string', default: 'https://api.openai.com/v1' },
-      model: { type: 'string' },
-      'json-mode': { type: 'boolean', default: false },
-      rpm: { type: 'string', default: '30' },
-      trace: { type: 'string' },
-      note: { type: 'string' },
-      quiet: { type: 'boolean', default: false },
-    },
+  const { values } = parseOptions(argv, {
+    issue: { type: 'string' },
+    'issue-file': { type: 'string' },
+    snapshot: { type: 'string' },
+    live: { type: 'boolean', default: false },
+    'base-url': { type: 'string', default: 'https://api.openai.com/v1' },
+    model: { type: 'string' },
+    'json-mode': { type: 'boolean', default: false },
+    rpm: { type: 'string', default: '30' },
+    trace: { type: 'string' },
+    note: { type: 'string' },
+    quiet: { type: 'boolean', default: false },
   })
 
   let snapshot: Snapshot = SAMPLE_SNAPSHOT
@@ -118,17 +125,14 @@ async function run(argv: string[]): Promise<number> {
 }
 
 function snapshotCommand(argv: string[]): number {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      dir: { type: 'string' },
-      issues: { type: 'string' },
-      name: { type: 'string' },
-      description: { type: 'string', default: '' },
-      out: { type: 'string' },
-      'blob-url': { type: 'string' },
-      'issues-url': { type: 'string' },
-    },
+  const { values } = parseOptions(argv, {
+    dir: { type: 'string' },
+    issues: { type: 'string' },
+    name: { type: 'string' },
+    description: { type: 'string', default: '' },
+    out: { type: 'string' },
+    'blob-url': { type: 'string' },
+    'issues-url': { type: 'string' },
   })
   if (!values.dir || !values.issues || !values.name || !values.out) return fail('snapshot needs --dir, --issues, --name and --out')
   const snap = buildSnapshot({

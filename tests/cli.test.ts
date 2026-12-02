@@ -31,6 +31,15 @@ describe('command line', () => {
     expect(run(['run', '--issue', '7']).stderr).toContain('no sample issue #7')
   })
 
+  it('treats an unknown option or a missing option value as a usage error (exit 2, with the usage text)', () => {
+    for (const args of [['run', '--isue', '41'], ['run', '--issue'], ['snapshot', '--dri', 'x']]) {
+      const r = run(args)
+      expect(r.status).toBe(2)
+      expect(r.stderr).toMatch(/^error: (Unknown option '--(isue|dri)'|Option '--issue <value>' argument missing)/)
+      expect(r.stderr).toContain('Usage:')
+    }
+  })
+
   it('builds a snapshot from a directory and a gh-style issues file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cli-'))
     writeFileSync(join(dir, 'x.ts'), 'export const a = 1\n')
