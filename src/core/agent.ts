@@ -145,7 +145,7 @@ export class StepSession<T> {
   }
 
   private handle(text: string): 'continue' | { ok: true; value: T } | { ok: false; errors: string[] } {
-    const json = extractJson(text)
+    const json = extractJson(text, (v) => typeof v === 'object' && v !== null && 'action' in v)
     if (!json.ok) return json
     const env = envelope.parse(json.value)
     if (!env.ok) return env
