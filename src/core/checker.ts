@@ -200,13 +200,18 @@ export function checkClaims(claims: Claim[], ctx: CheckContext): CheckVerdict[] 
 }
 
 /**
- * Checks the draft reply's prose: an issue number or file path it names must be backed by a verified claim it cites.
+ * Checks the draft reply's prose against the verified claims it cites (its markers and its "cites" list).
+ * Everything the reply names must be backed by one of those claims, by the claim's own text or by the text the
+ * claim cites: every code name (in backticks, or a camelCase, snake_case or multi-word PascalCase word), every
+ * number, every line, every file path and every issue number. Exempt: the claim markers themselves and the number
+ * of the issue being triaged. A claim the reply does not cite backs nothing.
  * Returns the reasons it fails; empty when it passes.
  */
 export function checkReply(reply: string, citedIds: string[], verified: Map<string, Claim>, ctx: CheckContext): string[] {
   const reasons: string[] = []
   // Brackets inside a code span, such as `list[idx]`, are code, not claim markers; the span rule is the page's (replyParts).
-  const markers = [...reply.replace(/`[^`]+`/g, ' ').matchAll(/\[([A-Za-z][A-Za-z0-9_-]*)\]/g)].map((m) => m[1]!)
+  const markerPattern = /\[([A-Za-z][A-Za-z0-9_-]*)\]/g
+  const markers = [...reply.replace(/`[^`]+`/g, ' ').matchAll(markerPattern)].map((m) => m[1]!)
   for (const id of markers) {
     if (!verified.has(id)) reasons.push(`reply cites [${id}], which is not a verified claim`)
   }
@@ -214,6 +219,41 @@ export function checkReply(reply: string, citedIds: string[], verified: Map<stri
     const c = verified.get(id)
     return c ? [c] : []
   })
+  // Code spans split the same way the page draws them (replyParts); the prose outside them loses its markers,
+  // so [F1] is not read as the number 1.
+  const pieces = reply.split(/(`[^`]+`)/g)
+  const spans = pieces.filter((p) => p.length > 2 && p.startsWith('`') && p.endsWith('`')).map((p) => p.slice(1, -1).trim())
+  const prose = pieces
+    .filter((p) => !(p.length > 2 && p.startsWith('`') && p.endsWith('`')))
+    .join(' ')
+    .replace(markerPattern, ' ')
+  const backingText = backing
+    .flatMap((c) => [c.text, ...c.evidence.flatMap((e) => {
+      const r = resolve(e, ctx)
+      return typeof r === 'string' ? [] : [r.text]
+    })])
+    .join('\n')
+  const all = normalize(backingText)
+  const allNumbers = new Set([...numbersIn(backingText), ...signedNumbers(backingText)])
+  for (const span of spans) {
+    // A span that is only a file path or an issue number is held to the path and issue rules below.
+    const isPath = filePaths(span).some((p) => p === span)
+    if (span === '' || isPath || /^#\d+$/.test(span)) continue
+    if (!containsName(all, normalize(span))) reasons.push(`reply mentions \`${span}\`, which no claim it cites backs`)
+  }
+  for (const id of bareIdentifiers(prose)) {
+    if (!containsName(all, id)) reasons.push(`reply mentions ${id}, which no claim it cites backs`)
+  }
+  for (const n of claimedNumbers(prose)) {
+    if (!allNumbers.has(n)) reasons.push(`reply states the number ${n}, which no claim it cites backs`)
+  }
+  const ranges = backing.flatMap((c) => c.evidence.flatMap((e) => (e.kind === 'file' ? [e] : [])))
+  for (const ref of lineRefs(prose)) {
+    const inside = ranges.some(
+      (r) => (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start <= ref.end && ref.start >= r.startLine && ref.end <= r.endLine,
+    )
+    if (!inside) reasons.push(`reply names ${ref.label}, which is outside the lines its cited claims rest on`)
+  }
   const backedIssues = new Set(backing.flatMap((c) => [...issueRefs(c.text), ...c.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : []))]))
   backedIssues.add(ctx.issue.number)
   for (const n of issueRefs(reply)) {

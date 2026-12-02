@@ -30,7 +30,7 @@ Given a new issue and a snapshot of the repository (its files, earlier issues an
    Rejections go back to the model with the exact reasons, once; claims still wrong are dropped and listed.
 4. **Duplicates**: BM25 retrieval picks up to three earlier issues; the model judges each as duplicate, related or unrelated, with a claim quoting that issue, checked the same way.
 5. **Draft**: labels from the repository's own label set, and a first reply that may cite only verified claims.
-   A reply checker rejects any issue number or file path the cited claims do not back.
+   A reply checker rejects any code name, number, line, file path or issue number in the reply that the claims it cites do not back; a reply that still fails after one revision is marked "Do not post as is".
 
 The result is a triage note where every claim has a "checked" badge and opens its evidence: the cited lines with the quote highlighted, or the earlier issue.
 The whole run is a trace (every model call, retry, rate-limit wait, schema rejection, tool call and result, checker verdict) that the app shows live, steps through, replays, and saves as JSON.
@@ -83,7 +83,7 @@ Checking where a claim comes from is cheap, deterministic and catches a lot; che
 
 - The checker proves location, not reasoning.
   A claim that quotes the right line and draws the wrong conclusion in plain words passes.
-- The draft reply is checked for claim markers, issue numbers and file paths only; its prose must be read before posting.
+- The draft reply is checked for what it names (code names, numbers, lines, paths, issue numbers), not for what its plain words say; it must be read before posting.
   The app never posts anything.
 - Live mode is tested only against fake endpoints; it has not been run against a real provider by this project, and prompt quality with real models is unmeasured.
 - Snapshots are held in memory (up to 2,000 text files of up to 200 KB each); retrieval is BM25 only.

@@ -27,7 +27,7 @@ The repository it triages, `ferryq`, and all of its issues are synthetic, writte
 | duplicates | BM25 picks up to 3 candidates, the model judges each | duplicate, related or unrelated, with a claim quoting the earlier issue |
 | check duplicates | deterministic checker | as above; a verdict whose claim fails is not reported |
 | draft | model | labels from the repository's own label set, and a first reply that may cite only verified claims |
-| check draft | deterministic checker | cited claim ids exist and passed; no issue number or file path in the reply that a cited claim does not back |
+| check draft | deterministic checker | cited claim ids exist and passed; every code name, number, line, file path and issue number in the reply is backed by a claim it cites (rules below); a failing reply goes back to the model once, then the note says "Do not post as is" |
 
 A claim passes the checker only if all of this holds for every piece of its evidence:
 
@@ -35,6 +35,14 @@ A claim passes the checker only if all of this holds for every piece of its evid
 - the quote (at least 8 characters) appears in the cited lines or issue, after normalising whitespace, quote characters, Unicode composition (NFC) and copied line-number prefixes;
 - every code identifier the claim mentions (in backticks, or a camelCase, snake_case or multi-word PascalCase word such as `TimeoutOverflowWarning`) appears in what it cites as a whole name, not as part of a longer one, and so does every number (with its sign: `-1` is not backed by `1`), every file path and every `#issue` number;
 - every line the claim names (`line 12`, `lines 12-14`, `lines 12 to 14`, `src/a.ts:12`) lies inside a cited range, of that file when it names one; when only an issue is cited, the number must appear in it.
+
+The draft reply is held to the same kind of rule, against the claims it cites (its `[F1]` markers and its `cites` list):
+
+- every code name, number, line, file path and `#issue` number in the reply must appear in a cited claim's text or in the text that claim cites (the lines of its files, the title and body of its issues);
+- exempt: the claim markers themselves and the number of the issue being triaged;
+- a claim the reply does not cite backs nothing, even when it passed the checker.
+
+A reply that fails goes back to the model with the reasons, once; if it still fails, the note is marked "Do not post as is" with the reasons.
 
 ## How it works
 
@@ -123,8 +131,9 @@ Set `CHROMIUM_PATH` if Chromium is not found.
 - **The checker proves location, not reasoning.** It verifies that the quoted text is at the cited place and that the identifiers, numbers, paths and issue numbers in a claim appear in what it cites.
   A claim that quotes the right line and draws the wrong conclusion in plain words passes.
   The note says "checked", not "true".
-- **The reply's prose is not claim-checked.** The draft reply is checked for its claim markers, issue numbers and file paths only.
+- **The reply is checked for what it names, not for what it says.** Its code names, numbers, lines, paths and issue numbers must be backed by a claim it cites, but a sentence of plain words with none of those is not checked.
   Read it before posting; the app never posts anything.
+- **A product name in PascalCase counts as a code name.** A claim or reply that writes `GitHub` without it being in the cited text is rejected; this is a false rejection the feedback lets the model fix.
 - **Numbers must be written as in the source.** A claim that converts units ("30 seconds" for `30_000`) is rejected.
   The feedback tells the model why, but it is a false rejection.
 - **No live model run is shown in this repository or its demo.** Live mode is tested against fake endpoints only (in unit tests and in the browser smoke test); it has not been run against a real provider by this project.

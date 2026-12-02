@@ -192,10 +192,35 @@ describe('checkReply', () => {
   })
 
   it('does not read array indexing inside a code span as a claim marker', () => {
-    expect(checkReply('The loop reads `list[idx]` past the end [F1].', ['F1'], verified, ctx)).toEqual([])
+    // [idx] is not read as a marker; the span itself is still a code name the cited claims must back.
+    expect(checkReply('The loop reads `list[idx]` past the end [F1].', ['F1'], verified, ctx)).toEqual(['reply mentions `list[idx]`, which no claim it cites backs'])
     // The same rule as the page: ``[F1]`` holds a code span with [F1] in it, so it is code there too, not a marker.
-    expect(checkReply('See ``[F7]``.', [], verified, ctx)).toEqual([])
+    expect(checkReply('See ``[F7]``.', [], verified, ctx)).toEqual(['reply mentions `[F7]`, which no claim it cites backs'])
+    // A path or issue number in backticks is held to the path and issue rules, not read as a code name.
+    expect(checkReply('See `src/a.ts` and `#1` [F1][D1].', [], verified, ctx)).toEqual([])
     expect(replyParts('See ``[F1]``.', new Set(['F1'])).some((p) => p.kind === 'marker')).toBe(false)
+  })
+
+  it('backs a code name or number in the reply with a cited claim text or the text that claim cites', () => {
+    // `run` is not in F1's text, but it is in the lines F1 cites; 40 is in the issue D1 cites.
+    expect(checkReply('`go` hands `run` to `setTimeout` [F1], as in #1 with its 40 days [D1].', ['F1', 'D1'], verified, ctx)).toEqual([])
+    // The claim markers and the issue's own number are not numbers the reply states.
+    expect(checkReply('About #9: see [F1].', ['F1'], verified, ctx)).toEqual([])
+  })
+
+  it('flags a code name, number or line in the reply that no claim it cites backs', () => {
+    expect(checkReply('`go` should use `clearTimeout`, and maxDelay caps it at 2147483647 ms or -1 [F1].', ['F1'], verified, ctx)).toEqual([
+      'reply mentions `clearTimeout`, which no claim it cites backs',
+      'reply mentions maxDelay, which no claim it cites backs',
+      'reply states the number 2147483647, which no claim it cites backs',
+      'reply states the number -1, which no claim it cites backs',
+    ])
+    expect(checkReply('Line 9 of src/a.ts calls `setTimeout` [F1].', ['F1'], verified, ctx)).toEqual([
+      'reply names line 9 of src/a.ts, which is outside the lines its cited claims rest on',
+    ])
+    expect(checkReply('Line 3 of src/a.ts calls `setTimeout` [F1].', ['F1'], verified, ctx)).toEqual([])
+    // A claim the reply does not cite backs nothing: 40 is only in D1's evidence.
+    expect(checkReply('`go` waits 40 days [F1].', ['F1'], verified, ctx)).toEqual(['reply states the number 40, which no claim it cites backs'])
   })
 
   it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {

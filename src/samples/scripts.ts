@@ -87,8 +87,8 @@ const script41: ScriptEntry[] = [
   final('draft', {
     labels: ['bug', 'scheduler', 'duplicate'],
     reply:
-      'Thanks for the clear report. This looks like the same problem as #27 [D1]: delays above 2147483647 ms fire at once [F3], because `schedule` passes `delayMs` to `setTimeout` without a cap [F1]. A 30-day delay is above that limit. Closing as a duplicate of #27; please follow that issue for the fix.',
-    cites: ['D1', 'F3', 'F1'],
+      'Thanks for the clear report. This looks like the same problem as #27 [D1]: delays above 2147483647 ms fire at once [F3], because `schedule` passes `delayMs` to `setTimeout` without a cap [F1]. Your delay of 30 days [F4] is above that limit. Closing as a duplicate of #27; please follow that issue for the fix.',
+    cites: ['D1', 'F3', 'F1', 'F4'],
   }),
 ]
 

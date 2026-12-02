@@ -77,7 +77,7 @@ Propose labels and draft the first reply to the reporter.
 ${REPLY_RULES}
 Format: {"action": "final", "result": {"labels": [string, ...] (1 to 5, only from the label list; [] when the list is empty), "reply": string, "cites": [claim id, ...]}}
 The reply may state facts only from the verified claims, and must mark each with its id in brackets, like [F1].
-Do not name an issue number or a file path in the reply unless a claim you cite is about it.
+Every code name, number, line, file path and issue number in the reply must appear in a claim you cite or in the text that claim cites; only this issue's own number is exempt.
 List in "cites" every claim id the reply relies on.`,
     user: `${issueBlock(issue)}\n\nKind: ${input.kind}; component: ${input.component}\n\nVerified claims:\n${claims}\n\nDuplicate check:\n${dups}\n\nLabels:\n${labels}`,
   }

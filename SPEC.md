@@ -35,7 +35,7 @@ They want a first pass (kind of issue, likely duplicates, labels, a first reply)
 | duplicates | BM25 picks candidates, model judges them | verdict per candidate, with a claim quoting the earlier issue |
 | check duplicates | deterministic | as above |
 | draft | model | labels from the repository's label set, a first reply that may cite only verified claims |
-| check draft | deterministic | labels exist, cited claim ids are verified, no issue number or file path in the reply that no verified claim backs |
+| check draft | deterministic | labels exist, cited claim ids are verified, every code name, number, line, file path and issue number in the reply is backed by a claim it cites |
 
 Every model call goes through one interface (`ModelClient`) with bounded retries for rate limits (honouring `Retry-After`) and server errors, a per-request timeout, a client-side request rate gate and a per-run call budget.
 Every step's reply is parsed as JSON and validated; an invalid reply is sent back with the exact validation errors, at most twice, then the run fails with a typed error that the UI shows.
