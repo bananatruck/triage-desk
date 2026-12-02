@@ -107,9 +107,10 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
     for (const p of filePaths(claim.text)) {
       if (![...citedPaths].some((c) => c === p || c.endsWith(`/${p}`))) reasons.push(`claim names ${p} but does not cite it`)
     }
-    const citedIssues = new Set(claim.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])))
+    // Whole references: #4 is not backed by a cited text that mentions only #41.
+    const citedIssues = new Set([...claim.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])), ...issueRefs(all)])
     for (const n of issueRefs(claim.text)) {
-      if (!citedIssues.has(n) && !all.includes(`#${n}`)) reasons.push(`claim names issue #${n} but does not cite it`)
+      if (!citedIssues.has(n)) reasons.push(`claim names issue #${n} but does not cite it`)
     }
   }
 

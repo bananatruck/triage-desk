@@ -77,6 +77,12 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('The reporter uses 1.2.0.', { kind: 'issue', number: 9, quote: 'runs at once on version 1.2.0' }), ctx).ok).toBe(true)
   })
 
+  it('matches an issue number the claim names as a whole reference, not as the start of a longer one', () => {
+    const snap = tinySnapshot({ issues: [...tinySnapshot().issues, { number: 41, title: 'Related work', state: 'open', labels: [], body: 'see #410 for details' }] })
+    const c = claim('Same as #4.', { kind: 'issue', number: 41, quote: 'see #410 for details' })
+    expect(checkClaim(c, { ...ctx, snapshot: snap }).reasons).toEqual(['claim names issue #4 but does not cite it'])
+  })
+
   it('rejects an issue that does not exist and an issue number the claim does not cite', () => {
     expect(checkClaim(claim('x', { kind: 'issue', number: 77, quote: 'whatever text' }), ctx).reasons).toEqual(['issue #77 does not exist'])
     expect(checkClaim(claim('Same as #2.', { kind: 'issue', number: 1, quote: 'Timer fires early' }), ctx).reasons).toEqual(['claim names issue #2 but does not cite it'])
