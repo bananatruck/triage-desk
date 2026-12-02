@@ -16,6 +16,12 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('It calls setTimeout.', fileEv(2, 3, '  3 |   return   setTimeout(run, delayMs)')), ctx).ok).toBe(true)
   })
 
+  it('matches a quote whose accented letters are composed differently from the file (NFC and NFD)', () => {
+    const snap = tinySnapshot({ files: [{ path: 'msg.ts', text: 'export const MSG = "caf\u00e9 r\u00e9sum\u00e9 ready"\n' }] })
+    const decomposed = 'MSG = "cafe\u0301 re\u0301sume\u0301 ready"'
+    expect(checkClaim(claim('MSG is set here.', fileEv(1, 1, decomposed, 'msg.ts')), { ...ctx, snapshot: snap }).ok).toBe(true)
+  })
+
   it('rejects a quote that is not in the cited lines, even if it is elsewhere in the file', () => {
     expect(checkClaim(claim('It calls setTimeout.', fileEv(1, 1, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
       'quote "return setTimeout(run, delayMs)" is not in src/a.ts lines 1-1',

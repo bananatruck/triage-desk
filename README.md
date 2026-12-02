@@ -32,7 +32,7 @@ The repository it triages, `ferryq`, and all of its issues are synthetic, writte
 A claim passes the checker only if all of this holds for every piece of its evidence:
 
 - the file exists, the line range is inside it and at most 40 lines long, or the issue exists;
-- the quote (at least 8 characters) appears in the cited lines or issue, after normalising whitespace, quote characters and copied line-number prefixes;
+- the quote (at least 8 characters) appears in the cited lines or issue, after normalising whitespace, quote characters, Unicode composition (NFC) and copied line-number prefixes;
 - every code identifier the claim mentions (in backticks, or a camelCase or snake_case word), every number, every file path and every `#issue` number appears in what it cites.
 
 ## How it works

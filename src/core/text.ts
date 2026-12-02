@@ -17,7 +17,8 @@ const LINE_NUMBER_PREFIX = /^\s*\d+\s*\|\s?/
 
 /**
  * Normalises text for quote matching: drops the line-number prefix a quote copied from a tool result
- * may carry, unifies quote characters and dashes, and collapses all whitespace to single spaces.
+ * may carry, composes Unicode (NFC) so an accented letter matches however it was encoded, unifies quote
+ * characters and dashes, and collapses all whitespace to single spaces.
  */
 export function normalize(text: string): string {
   const lines = text.split(/\r?\n/)
@@ -26,6 +27,7 @@ export function normalize(text: string): string {
     : lines
   return stripped
     .join('\n')
+    .normalize('NFC')
     .replace(/[\u2018\u2019\u201B]/g, "'")
     .replace(/[\u201C\u201D\u201F]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, '-')
