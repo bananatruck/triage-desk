@@ -138,6 +138,10 @@ describe('checkReply', () => {
     expect(checkReply('Same as #1 [D1]; see src/a.ts [F1]. Thanks for #9.', ['F1', 'D1'], verified, ctx)).toEqual([])
   })
 
+  it('does not read array indexing inside a code span as a claim marker', () => {
+    expect(checkReply('The loop reads `list[idx]` past the end [F1].', ['F1'], verified, ctx)).toEqual([])
+  })
+
   it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {
     expect(checkReply('See [F7], #2 and README.md [F1].', ['F1'], verified, ctx)).toEqual([
       'reply cites [F7], which is not a verified claim',
