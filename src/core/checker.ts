@@ -50,10 +50,14 @@ function codeSpans(text: string): string[] {
   return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.trim()).filter((s) => s.length > 0)
 }
 
-/** Identifiers written without backticks: camelCase (maxDelay) and snake_case (retry_limit). */
+/**
+ * Identifiers written without backticks: camelCase (maxDelay), snake_case (retry_limit) and PascalCase of two
+ * or more words (TimeoutOverflowWarning). One capitalised word is prose, not a name.
+ * limit: a product name written in PascalCase (GitHub) counts as a name and must be in the cited text.
+ */
 function bareIdentifiers(text: string): string[] {
   const prose = text.replace(/`[^`]*`/g, ' ')
-  return [...new Set(prose.match(/\b(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\b/g) ?? [])]
+  return [...new Set(prose.match(/\b(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+)\b/g) ?? [])]
 }
 
 /**

@@ -63,6 +63,15 @@ describe('checkClaim', () => {
     ])
   })
 
+  it('also checks PascalCase names of two or more words written without backticks', () => {
+    const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
+    expect(checkClaim(claim('go throws TimerOverflowError for long delays.', ev), ctx).reasons).toEqual([
+      'claim mentions TimerOverflowError, which is not in the cited text',
+    ])
+    // One capitalised word, such as the first word of a sentence, is prose.
+    expect(checkClaim(claim('Timers go through setTimeout.', ev), ctx).ok).toBe(true)
+  })
+
   it('matches code names as whole identifiers, so a prefix of a longer name in the cited text does not pass', () => {
     const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
     expect(checkClaim(claim('go uses `delay` to wait.', ev), ctx).reasons).toEqual(['claim mentions `delay`, which is not in the cited text'])
