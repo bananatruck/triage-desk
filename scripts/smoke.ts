@@ -1,9 +1,10 @@
 // Browser smoke test of the production build at desktop and phone widths, keyboard only where it matters.
 // Usage: pnpm build && pnpm smoke   (CHROMIUM_PATH may point at any Chromium or Chrome binary)
 
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Page } from 'playwright-core'
+import { SAMPLE_SNAPSHOT, SCRIPTS } from '../src/samples/index.ts'
 import { chromiumPath, serveDist } from './serve.ts'
 
 const outDir = join(import.meta.dirname, '..', '.cache', 'smoke')
@@ -54,6 +55,43 @@ async function scenario(page: Page, url: string, width: number): Promise<void> {
   check(errors.length === 0, `${width}px: no page errors (${errors.join(' | ')})`)
 }
 
+// Live mode in the browser, against a fake endpoint that serves the hand-written replies for #42.
+// This checks the browser wiring (form, key header, request shape), not any real provider.
+async function liveScenario(page: Page, url: string): Promise<void> {
+  const replies = SCRIPTS[42]!.flatMap((e) => ('reply' in e ? [e.reply] : []))
+  let authorization = ''
+  await page.route('https://fake-endpoint.test/v1/chat/completions', async (route) => {
+    authorization = route.request().headers().authorization ?? ''
+    const content = replies.shift()
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+    })
+  })
+  await page.goto(url)
+  await page.locator('#issue-42').check()
+  await page.locator('#mode-live').check()
+  await page.locator('#base-url').fill('https://fake-endpoint.test/v1')
+  await page.locator('#model').fill('fake-model')
+  await page.locator('#api-key').fill('smoke-key')
+  check((await page.locator('.banner').innerText()).startsWith('Live:'), 'live: the banner switches to live')
+  await page.locator('#run').click()
+  await page.locator('.status', { hasText: 'Done:' }).waitFor({ timeout: 60_000 })
+  check(authorization === 'Bearer smoke-key', 'live: the key is sent as the Authorization header')
+  check((await page.locator('.note .flag').innerText()) === 'Live run: fake-model at fake-endpoint.test', 'live: the note names the endpoint and model')
+  check((await page.locator('.trace-list').innerText()).includes('50 input and 25 output tokens'), 'live: token usage is summed in the trace')
+
+  // Loading a snapshot of another repository switches the picker to its open issues.
+  const file = join(outDir, 'my-repo.snapshot.json')
+  writeFileSync(file, JSON.stringify({ ...SAMPLE_SNAPSHOT, name: 'my-repo', synthetic: false }))
+  await page.locator('#load-snapshot').setInputFiles(file)
+  await page.locator('.status', { hasText: 'Loaded my-repo' }).waitFor()
+  check((await page.locator('.banner').innerText()).includes('your snapshot of my-repo'), 'snapshot: the banner names the loaded repository')
+  check((await page.locator('#issue-33').count()) === 1 && (await page.locator('#issue-41').count()) === 0, 'snapshot: the picker lists its open issues')
+}
+
 const { server, url } = await serveDist()
 const browser = await chromium.launch({ executablePath: chromiumPath() })
 try {
@@ -65,6 +103,9 @@ try {
     await scenario(page, url, width)
     await page.close()
   }
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  await liveScenario(page, url)
+  await page.close()
   console.log('smoke passed')
 } finally {
   await browser.close()

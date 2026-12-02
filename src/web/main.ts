@@ -3,12 +3,16 @@ import { HttpModelClient, ScriptedModelClient, type ModelClient } from '../core/
 import { runTriage, type RunResult, type TriageNote } from '../core/pipeline.ts'
 import { evidenceLabel, renderMarkdown } from '../core/render.ts'
 import { describe, type TraceEvent } from '../core/trace.ts'
-import type { Claim, Evidence, Issue } from '../core/types.ts'
+import { snapshotSchema, type Claim, type Evidence, type Issue, type Snapshot } from '../core/types.ts'
 import { SAMPLE_ISSUES, SAMPLE_SNAPSHOT, SCRIPTS } from '../samples/index.ts'
 import { append, clear, h, inlineCode } from './dom.ts'
 import { citedText, parseSavedRun, type SavedRun } from './saved.ts'
 
-const snapshot = SAMPLE_SNAPSHOT
+/** The repository being triaged: the bundled synthetic sample, or a snapshot the user loads. */
+let snapshot: Snapshot = SAMPLE_SNAPSHOT
+const isSample = () => snapshot === SAMPLE_SNAPSHOT
+/** How many open issues of a loaded snapshot the picker offers. */
+const PICKER_OPEN_ISSUES = 15
 const CUSTOM = 'custom'
 /** Scripted runs are paced like a modest live endpoint so the trace can be followed as it fills in. */
 const SCRIPTED_RPM = 60
@@ -50,6 +54,7 @@ const modeLive = h('input', { type: 'radio', name: 'mode', id: 'mode-live', valu
 const baseUrl = h('input', { id: 'base-url', type: 'url', value: 'https://api.openai.com/v1', autocomplete: 'off', spellcheck: 'false' })
 const modelName = h('input', { id: 'model', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'the model name your endpoint expects' })
 const apiKey = h('input', { id: 'api-key', type: 'password', autocomplete: 'off', spellcheck: 'false' })
+const jsonMode = h('input', { id: 'json-mode', type: 'checkbox' })
 const liveFields = h(
   'div',
   { class: 'live', hidden: true },
@@ -59,6 +64,7 @@ const liveFields = h(
   modelName,
   h('label', { for: 'api-key' }, 'API key'),
   apiKey,
+  h('div', { class: 'radio' }, jsonMode, h('label', { for: 'json-mode', class: 'inline' }, 'Ask the endpoint for JSON mode (not every endpoint supports it)')),
   h(
     'p',
     { class: 'hint' },
@@ -69,6 +75,8 @@ const liveFields = h(
 const runButton = h('button', { type: 'button', class: 'primary', id: 'run' }, 'Run triage')
 const cancelButton = h('button', { type: 'button', id: 'cancel', disabled: true }, 'Cancel')
 const loadInput = h('input', { type: 'file', id: 'load-run', accept: 'application/json,.json', class: 'visually-hidden' })
+const snapshotInput = h('input', { type: 'file', id: 'load-snapshot', accept: 'application/json,.json', class: 'visually-hidden' })
+const issueLegend = h('legend', { id: 'issue-legend' })
 
 const noteEl = h('section', { id: 'note', class: 'panel note', 'aria-labelledby': 'note-heading', tabindex: -1 })
 const traceList = h('ol', { class: 'trace-list', 'aria-label': 'Trace events' })
@@ -97,7 +105,7 @@ append(app, [
       'section',
       { class: 'panel controls', 'aria-labelledby': 'controls-heading' },
       h('h2', { id: 'controls-heading' }, '1. Issue and mode'),
-      h('fieldset', {}, h('legend', { id: 'issue-legend' }, `New issue for ${snapshot.name}`), issueList, customFields),
+      h('fieldset', {}, issueLegend, issueList, customFields),
       issuePreview,
       h(
         'fieldset',
@@ -110,6 +118,15 @@ append(app, [
       h('div', { class: 'actions' }, runButton, cancelButton),
       status,
       h('p', { class: 'hint' }, h('label', { for: 'load-run', class: 'link-like' }, 'Open a saved run'), loadInput),
+      h(
+        'p',
+        { class: 'hint' },
+        h('label', { for: 'load-snapshot', class: 'link-like' }, 'Load your own repository snapshot'),
+        snapshotInput,
+        ' (made with the command line: ',
+        h('code', {}, 'triage-desk snapshot'),
+        '). It stays in this tab; live mode only.',
+      ),
     ),
     noteEl,
     h(
@@ -137,20 +154,30 @@ append(app, [
 
 // ---------- issue picker ----------
 
+function pickable(): Issue[] {
+  if (isSample()) return SAMPLE_ISSUES
+  return snapshot.issues
+    .filter((i) => i.state === 'open')
+    .sort((a, b) => b.number - a.number)
+    .slice(0, PICKER_OPEN_ISSUES)
+}
+
 function selectedIssue(): Issue | undefined {
-  if (state.issue !== CUSTOM) return SAMPLE_ISSUES.find((i) => i.number === state.issue)
+  if (state.issue !== CUSTOM) return pickable().find((i) => i.number === state.issue)
   const title = customTitle.value.trim()
   if (!title) return undefined
-  const number = Math.max(...snapshot.issues.map((i) => i.number), ...SAMPLE_ISSUES.map((i) => i.number)) + 1
+  const number = Math.max(0, ...snapshot.issues.map((i) => i.number), ...(isSample() ? SAMPLE_ISSUES.map((i) => i.number) : [])) + 1
   return { number, title, body: customBody.value, state: 'open', labels: [] }
 }
 
 function renderIssuePicker(): void {
   clear(issueList)
+  issueLegend.textContent = isSample() ? `New issue for ${snapshot.name}` : `Open issue in ${snapshot.name}`
   const options: { value: number | typeof CUSTOM; label: string }[] = [
-    ...SAMPLE_ISSUES.map((i) => ({ value: i.number, label: `#${i.number} ${i.title}` })),
+    ...pickable().map((i) => ({ value: i.number, label: `#${i.number} ${i.title}` })),
     { value: CUSTOM, label: 'Write your own (live only)' },
   ]
+  if (state.issue !== CUSTOM && !options.some((o) => o.value === state.issue)) state.issue = options[0]!.value
   for (const o of options) {
     const id = `issue-${o.value}`
     const input = h('input', { type: 'radio', name: 'issue', id, value: String(o.value), checked: state.issue === o.value })
@@ -168,7 +195,7 @@ function renderIssuePreview(): void {
   clear(issuePreview)
   customFields.hidden = state.issue !== CUSTOM
   const issue = state.issue === CUSTOM ? undefined : selectedIssue()
-  if (issue) append(issuePreview, [h('h3', {}, `#${issue.number} ${issue.title}`), h('p', {}, ...inlineCode(issue.body))])
+  if (issue) append(issuePreview, [h('h3', {}, `#${issue.number} ${issue.title}`), h('p', {}, ...inlineCode(issue.body.length > 600 ? `${issue.body.slice(0, 600)}...` : issue.body))])
 }
 
 function updateMode(): void {
@@ -180,7 +207,9 @@ modeScripted.addEventListener('change', updateMode)
 modeLive.addEventListener('change', updateMode)
 
 function updateBanner(): void {
-  const synthetic = `The repository ${snapshot.name} and its issues are synthetic sample data.`
+  const synthetic = snapshot.synthetic
+    ? `The repository ${snapshot.name} and its issues are synthetic sample data.`
+    : `Repository: your snapshot of ${snapshot.name} (${snapshot.files.length} files, ${snapshot.issues.length} issues).`
   banner.className = state.mode === 'scripted' ? 'banner scripted' : 'banner live'
   banner.textContent =
     state.mode === 'scripted'
@@ -193,10 +222,12 @@ function updateBanner(): void {
 function makeModel(issue: Issue): ModelClient | string {
   if (state.mode === 'scripted') {
     const script = SCRIPTS[issue.number]
-    return script && state.issue !== CUSTOM ? new ScriptedModelClient(script) : 'Scripted replies exist only for the three sample issues. Choose Live to triage your own issue.'
+    return script && isSample() && state.issue !== CUSTOM
+      ? new ScriptedModelClient(script)
+      : 'Scripted replies exist only for the three sample issues of the sample repository. Choose Live to triage anything else.'
   }
   try {
-    return new HttpModelClient({ baseUrl: baseUrl.value.trim(), apiKey: apiKey.value, model: modelName.value.trim() })
+    return new HttpModelClient({ baseUrl: baseUrl.value.trim(), apiKey: apiKey.value, model: modelName.value.trim(), jsonMode: jsonMode.checked })
   } catch (err) {
     return err instanceof Error ? err.message : String(err)
   }
@@ -416,6 +447,29 @@ loadInput.addEventListener('change', async () => {
   status.textContent = `Opened a saved run (${parsed.result.trace.events.length} events). ${status.textContent}`
 })
 
+snapshotInput.addEventListener('change', async () => {
+  const file = snapshotInput.files?.[0]
+  if (!file) return
+  snapshotInput.value = ''
+  let data: unknown
+  try {
+    data = JSON.parse(await file.text())
+  } catch {
+    status.textContent = 'Could not load that snapshot: it is not JSON.'
+    return
+  }
+  const parsed = snapshotSchema.parse(data, 'snapshot')
+  if (!parsed.ok) {
+    status.textContent = `Could not load that snapshot: ${parsed.errors.slice(0, 3).join('; ')}`
+    return
+  }
+  snapshot = parsed.value
+  modeLive.checked = true
+  updateMode()
+  renderIssuePicker()
+  status.textContent = `Loaded ${snapshot.name}: ${snapshot.files.length} files, ${snapshot.issues.length} issues. Enter your endpoint, model and key, then Run.`
+})
+
 // ---------- note ----------
 
 function renderNotePlaceholder(text: string): void {
@@ -495,6 +549,7 @@ function renderNote(note: TriageNote): void {
           ),
         ),
     h('h3', {}, 'Draft first reply'),
+    h('p', { class: 'hint' }, 'The reply checker verifies its claim markers, issue numbers and file paths. Read the prose before posting.'),
     note.replyProblems.length > 0 ? h('div', { class: 'warning', role: 'alert' }, h('strong', {}, 'Do not post as is. '), note.replyProblems.join('; ')) : null,
     replyView(note.reply, note),
     h('h3', {}, 'What the checker caught'),
