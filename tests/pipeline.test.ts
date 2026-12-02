@@ -92,7 +92,7 @@ describe('failure handling', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toMatchObject({ name: 'StepFailedError', step: 'classify', details: ['reply contains no JSON object'] })
-    expect(result.trace.events.filter((e) => e.type === 'reply.rejected').map((e) => e.retriesLeft)).toEqual([1, 0, 0])
+    expect(result.trace.events.filter((e) => e.type === 'reply.rejected').map((e) => e.retriesLeft)).toEqual([2, 1, 0])
     expect(result.trace.events.at(-1)).toMatchObject({ type: 'run.end', ok: false, error: { step: 'classify' } })
   })
 
