@@ -66,7 +66,7 @@ function claimedNumbers(text: string): string[] {
   return numbersIn(prose)
 }
 
-const IDENT_CHAR = /[A-Za-z0-9_$]/
+const IDENT_CHAR = /[\p{ID_Continue}$]/u
 
 /**
  * True when `needle` occurs in `haystack` as a whole name: where it starts or ends with an identifier character,

@@ -70,6 +70,10 @@ describe('checkClaim', () => {
       'claim mentions delayM, which is not in the cited text',
     ])
     expect(checkClaim(claim('go calls `setTimeout(run, delayMs)`.', ev), ctx).ok).toBe(true)
+    const accented = tinySnapshot({ files: [{ path: 'e.ts', text: 'export const \u00e9delay = 1\n' }] })
+    expect(checkClaim(claim('`delay` is 1.', fileEv(1, 1, 'const \u00e9delay = 1', 'e.ts')), { ...ctx, snapshot: accented }).reasons).toEqual([
+      'claim mentions `delay`, which is not in the cited text',
+    ])
   })
 
   it('rejects a number the cited text does not contain, and accepts digit separators', () => {
