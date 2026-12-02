@@ -39,7 +39,7 @@ A claim passes the checker only if all of this holds for every piece of its evid
 The draft reply is held to the same kind of rule, against the claims it cites (its `[F1]` markers and its `cites` list):
 
 - every code name, number, line, file path and `#issue` number in the reply must appear in a cited claim's text or in the text that claim cites (the lines of its files, the title and body of its issues);
-- exempt: the claim markers themselves and the number of the issue being triaged;
+- exempt: the claim markers themselves, the numbers of a Markdown list (`1.` or `2)` at the start of a line) and the number of the issue being triaged;
 - a claim the reply does not cite backs nothing, even when it passed the checker.
 
 A reply that fails goes back to the model with the reasons, once; if it still fails, the note is marked "Do not post as is" with the reasons.

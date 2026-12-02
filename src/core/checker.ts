@@ -204,8 +204,8 @@ export function checkClaims(claims: Claim[], ctx: CheckContext): CheckVerdict[] 
  * Checks the draft reply's prose against the verified claims it cites (its markers and its "cites" list).
  * Everything the reply names must be backed by one of those claims, by the claim's own text or by the text the
  * claim cites: every code name (in backticks, or a camelCase, snake_case or multi-word PascalCase word), every
- * number, every line, every file path and every issue number. Exempt: the claim markers themselves and the number
- * of the issue being triaged. A claim the reply does not cite backs nothing.
+ * number, every line, every file path and every issue number. Exempt: the claim markers themselves, the numbers
+ * of a Markdown list, and the number of the issue being triaged. A claim the reply does not cite backs nothing.
  * Returns the reasons it fails; empty when it passes.
  */
 export function checkReply(reply: string, citedIds: string[], verified: Map<string, Claim>, ctx: CheckContext): string[] {
@@ -228,6 +228,8 @@ export function checkReply(reply: string, citedIds: string[], verified: Map<stri
     .filter((p) => !(p.length > 2 && p.startsWith('`') && p.endsWith('`')))
     .join(' ')
     .replace(markerPattern, ' ')
+    // The number of a Markdown list item ("1." or "2)" at the start of a line) is not a fact the reply states.
+    .replace(/^[ \t]*\d+[.)](?=\s)/gm, ' ')
   const backingText = backing
     .flatMap((c) => [c.text, ...c.evidence.flatMap((e) => {
       const r = resolve(e, ctx)

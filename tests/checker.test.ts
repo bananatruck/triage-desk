@@ -208,6 +208,8 @@ describe('checkReply', () => {
     expect(checkReply('`go` hands `run` to `setTimeout` [F1], as in #1 with its 40 days [D1].', ['F1', 'D1'], verified, ctx)).toEqual([])
     // The claim markers and the issue's own number are not numbers the reply states.
     expect(checkReply('About #9: see [F1].', ['F1'], verified, ctx)).toEqual([])
+    // Nor are the numbers of a Markdown list.
+    expect(checkReply('Two things:\n1. `go` calls `setTimeout` [F1].\n2) It is the same as #1 [D1].', ['F1', 'D1'], verified, ctx)).toEqual([])
   })
 
   it('flags a code name, number or line in the reply that no claim it cites backs', () => {
