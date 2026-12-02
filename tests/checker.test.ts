@@ -230,6 +230,20 @@ describe('checkReply', () => {
     expect(checkReply('`go` waits 40 days [F1].', ['F1'], verified, ctx)).toEqual(['reply states the number 40, which no claim it cites backs'])
   })
 
+  it('keeps the file a line reference names when that file is in backticks', () => {
+    // F2 cites line 9 of src/b.ts; line 9 of `src/a.ts` is past the end of that file, and F1 cites only its lines 2-3.
+    const snap = tinySnapshot({ files: [...tinySnapshot().files, { path: 'src/b.ts', text: 'a\nb\nc\nd\ne\nf\ng\nh\nsetTimeout(tick, 5)\n' }] })
+    const f2: Claim = { id: 'F2', text: 'It calls `setTimeout`.', evidence: [fileEv(9, 9, 'setTimeout(tick, 5)', 'src/b.ts')] }
+    const both = new Map([['F1', f1], ['F2', f2]])
+    const c = { ...ctx, snapshot: snap }
+    expect(checkReply('Line 9 of `src/a.ts` calls `setTimeout` [F1][F2].', [], both, c)).toEqual([
+      'reply names line 9 of src/a.ts, which is outside the lines its cited claims rest on',
+    ])
+    expect(checkReply('Line 3 of `src/a.ts` calls `setTimeout` [F1][F2].', [], both, c)).toEqual([])
+    expect(checkReply('See `src/b.ts:9` [F2].', [], both, c)).toEqual([])
+    expect(checkReply('See `src/a.ts:9` [F1][F2].', [], both, c)).toEqual(['reply names src/a.ts:9, which is outside the lines its cited claims rest on'])
+  })
+
   it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {
     expect(checkReply('See [F7], #2 and README.md [F1].', ['F1'], verified, ctx)).toEqual([
       'reply cites [F7], which is not a verified claim',

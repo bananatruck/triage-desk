@@ -240,8 +240,9 @@ export function checkReply(reply: string, citedIds: string[], verified: Map<stri
   const all = normalize(backingText)
   const allNumbers = new Set([...numbersIn(backingText), ...signedNumbers(backingText)])
   for (const span of spans) {
-    // A span that is only a file path or an issue number is held to the path and issue rules below.
-    const isPath = filePaths(span).some((p) => p === span)
+    // A span that is only a file path, a file line (src/a.ts:9) or an issue number is held to the path, line and
+    // issue rules below.
+    const isPath = filePaths(span).some((p) => p === span) || lineRefs(span).some((r) => r.label === span)
     if (span === '' || isPath || /^#\d+$/.test(span)) continue
     if (!containsName(all, normalize(span))) reasons.push(`reply mentions \`${span}\`, which no claim it cites backs`)
   }
@@ -252,7 +253,8 @@ export function checkReply(reply: string, citedIds: string[], verified: Map<stri
     if (!allNumbers.has(n)) reasons.push(`reply states the number ${n}, which no claim it cites backs`)
   }
   const ranges = backing.flatMap((c) => c.evidence.flatMap((e) => (e.kind === 'file' ? [e] : [])))
-  for (const ref of lineRefs(prose)) {
+  // Line references are read from the reply with its code spans kept, so "line 9 of `src/a.ts`" keeps its file.
+  for (const ref of lineRefs(reply.replace(markerPattern, ' '))) {
     const inside = ranges.some(
       (r) => (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start <= ref.end && ref.start >= r.startLine && ref.end <= r.endLine,
     )
