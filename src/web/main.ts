@@ -542,7 +542,7 @@ function renderNote(note: TriageNote): void {
       h('dt', {}, 'Component'),
       h('dd', {}, c.component),
       h('dt', {}, 'Labels'),
-      h('dd', {}, note.labels.map((l) => h('span', { class: 'label' }, l))),
+      h('dd', {}, note.labels.length > 0 ? note.labels.map((l) => h('span', { class: 'label' }, l)) : 'none'),
     ),
     h('p', {}, c.summary),
     h('h3', {}, 'Findings'),

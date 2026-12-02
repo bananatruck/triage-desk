@@ -205,7 +205,8 @@ export async function runTriage(opts: RunOptions): Promise<RunResult> {
     for (const d of duplicates) if (d.claim) verifiedClaims.set(d.claim.id, d.claim)
     const labelNames = new Set(snapshot.labels.map((l) => l.name))
     const draftSchema = refine(
-      obj({ labels: arr(str({ min: 1, max: 60 }), { min: 1, max: 5 }), reply: str({ min: 1, max: 2_000 }), cites: arr(str({ min: 1, max: 20 }), { max: 12 }) }),
+      // A repository with no labels gets none; otherwise at least one from its own set.
+      obj({ labels: arr(str({ min: 1, max: 60 }), { min: labelNames.size === 0 ? 0 : 1, max: 5 }), reply: str({ min: 1, max: 2_000 }), cites: arr(str({ min: 1, max: 20 }), { max: 12 }) }),
       (v) => [
         ...v.labels.filter((l) => !labelNames.has(l)).map((l) => `result.labels: ${JSON.stringify(l)} is not one of the repository's labels`),
         ...v.labels.filter((l, i) => v.labels.indexOf(l) !== i).map((l) => `result.labels: ${JSON.stringify(l)} is listed twice`),

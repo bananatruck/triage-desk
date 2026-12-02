@@ -176,6 +176,20 @@ describe('failure handling', () => {
     expect(result.note.rejected).toEqual([])
   })
 
+  it('accepts a draft with no labels when the repository has no labels to choose from', async () => {
+    const fin = (step: 'classify' | 'investigate' | 'draft', result: unknown): ScriptEntry => ({ step, reply: JSON.stringify({ action: 'final', result }) })
+    const script: ScriptEntry[] = [
+      fin('classify', { kind: 'docs', component: 'readme', summary: 's', searchTerms: ['readme'] }),
+      fin('investigate', { findings: [] }),
+      fin('draft', { labels: [], reply: 'Thanks.', cites: [] }),
+    ]
+    const issue = { number: 50, title: 'Typo zebra', body: 'Quokka.', state: 'open' as const, labels: [] }
+    const result = await runTriage({ snapshot: tinySnapshot({ labels: [] }), issue, model: new ScriptedModelClient(script), clock: fakeClock() })
+    if (!result.ok) throw new Error(result.error.message)
+    expect(result.note.labels).toEqual([])
+    expect(renderMarkdown(result.note)).toContain('**Labels:** none')
+  })
+
   it('skips the duplicate step when no earlier issue shares a term', async () => {
     const fin = (step: 'classify' | 'investigate' | 'draft', result: unknown): ScriptEntry => ({ step, reply: JSON.stringify({ action: 'final', result }) })
     const short = { id: 'F1', text: 'The readme title is tiny.', evidence: [{ kind: 'file', path: 'README.md', startLine: 1, endLine: 1, quote: '# tiny' }] }

@@ -29,7 +29,7 @@ export function renderMarkdown(note: TriageNote): string {
   if (note.mode === 'scripted') out.push('> Scripted sample: the model replies in this run were written by hand, not produced by a model.')
   if (note.snapshot.synthetic) out.push(`> The repository ${note.snapshot.name} and its issues are synthetic sample data.`)
   if (note.mode === 'scripted' || note.snapshot.synthetic) out.push('')
-  out.push(`**Kind:** ${note.classification.kind} · **Component:** ${note.classification.component} · **Labels:** ${note.labels.map((l) => `\`${l}\``).join(' ')}`)
+  out.push(`**Kind:** ${note.classification.kind} · **Component:** ${note.classification.component} · **Labels:** ${note.labels.length > 0 ? note.labels.map((l) => `\`${l}\``).join(' ') : 'none'}`)
   out.push('')
   out.push(note.classification.summary)
   out.push('')
