@@ -84,6 +84,18 @@ describe('checkClaim', () => {
     ])
   })
 
+  it('keeps the sign of a negative number, so -30000 is not backed by 30_000', () => {
+    const ev = fileEv(1, 1, 'export const LIMIT = 30_000')
+    expect(checkClaim(claim('The limit is -30000 ms.', ev), ctx).reasons).toEqual(['claim states the number -30000, which is not in the cited text'])
+    // Subtraction is not a sign: "n - 1" and "x-1" state 1.
+    const snap = tinySnapshot({ files: [{ path: 'm.ts', text: 'export const last = n - 1\nexport const back = -1\nexport const prev = x-1\n' }] })
+    const at = { ...ctx, snapshot: snap }
+    expect(checkClaim(claim('last is n minus 1.', fileEv(1, 1, 'export const last = n - 1', 'm.ts')), at).ok).toBe(true)
+    expect(checkClaim(claim('last is -1.', fileEv(1, 1, 'export const last = n - 1', 'm.ts')), at).ok).toBe(false)
+    expect(checkClaim(claim('back is -1.', fileEv(2, 2, 'export const back = -1', 'm.ts')), at).ok).toBe(true)
+    expect(checkClaim(claim('prev subtracts 1.', fileEv(3, 3, 'export const prev = x-1', 'm.ts')), at).ok).toBe(true)
+  })
+
   it('does not read two numbers in a list such as f(1,2) as the number 12', () => {
     const snap = tinySnapshot({ files: [{ path: 'p.ts', text: 'export const pair = point(1,2)\n' }] })
     const at = { ...ctx, snapshot: snap }

@@ -56,6 +56,20 @@ function bareIdentifiers(text: string): string[] {
   return [...new Set(prose.match(/\b(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+)\b/g) ?? [])]
 }
 
+/**
+ * Numbers with their sign: a minus written straight before the digits, and not after a name, digit or closing
+ * bracket (which makes it subtraction, as in x-1), is part of the number, so -1 is not backed by 1.
+ */
+function signedNumbers(text: string): string[] {
+  const out: string[] = []
+  for (const m of text.matchAll(/-?\d+(?:_\d+)*(?:,\d{3}(?!\d))*(?:\.\d+)*/g)) {
+    const before = text[m.index - 1] ?? ''
+    const raw = m[0].startsWith('-') && (IDENT_CHAR.test(before) || /[)\]]/.test(before)) ? m[0].slice(1) : m[0]
+    out.push(...numbersIn(raw).map((n) => (raw.startsWith('-') ? `-${n}` : n)))
+  }
+  return out
+}
+
 /** Numbers the claim states as facts. Issue numbers, line numbers and numbers inside code spans are checked elsewhere. */
 function claimedNumbers(text: string): string[] {
   const prose = text
@@ -63,7 +77,7 @@ function claimedNumbers(text: string): string[] {
     .replace(/#\d+/g, ' ')
     .replace(/\blines?\s+\d+(\s*[-\u2013]\s*\d+)?/gi, ' ')
     .replace(new RegExp(`\\S+\\.(?:${EXTENSIONS})\\b(:\\d+(-\\d+)?)?`, 'gi'), ' ')
-  return numbersIn(prose)
+  return signedNumbers(prose)
 }
 
 const IDENT_CHAR = /[\p{ID_Continue}$]/u
@@ -132,7 +146,9 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
   // Mentions are checked against everything cited, so a claim may span two pieces of evidence.
   if (cited.length === claim.evidence.length) {
     const all = normalize(cited.map((c) => c.text).join('\n'))
-    const allNumbers = new Set(numbersIn(cited.map((c) => c.text).join('\n')))
+    // A signed number in the cited text also backs its digits alone: "-1" in the code backs "1" in a claim.
+    const citedText = cited.map((c) => c.text).join('\n')
+    const allNumbers = new Set([...numbersIn(citedText), ...signedNumbers(citedText)])
     for (const span of codeSpans(claim.text)) {
       if (!containsName(all, normalize(span))) reasons.push(`claim mentions \`${span}\`, which is not in the cited text`)
     }
