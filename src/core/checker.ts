@@ -86,6 +86,21 @@ function filePaths(text: string): string[] {
   return [...text.replace(/`/g, ' ').matchAll(new RegExp(`(?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})\\b`, 'gi'))].map((m) => m[0])
 }
 
+/** Lines the claim text points at: "line 12", "lines 12-14", or "path.ts:12" and "path.ts:12-14". */
+function lineRefs(text: string): { label: string; path?: string; start: number; end: number }[] {
+  const out: { label: string; path?: string; start: number; end: number }[] = []
+  const prose = text.replace(/`/g, ' ')
+  for (const m of prose.matchAll(new RegExp(`((?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})):(\\d+)(?:\\s*[-\u2013]\\s*(\\d+))?\\b`, 'gi'))) {
+    const start = Number(m[2])
+    out.push({ label: m[0], path: m[1]!, start, end: m[3] ? Number(m[3]) : start })
+  }
+  for (const m of prose.replace(new RegExp(`\\S+\\.(?:${EXTENSIONS}):\\d+(?:\\s*[-\u2013]\\s*\\d+)?`, 'gi'), ' ').matchAll(/\blines?\s+(\d+)(?:\s*[-\u2013]\s*(\d+))?/gi)) {
+    const start = Number(m[1])
+    out.push({ label: m[2] ? `lines ${start}-${m[2]}` : `line ${start}`, start, end: m[2] ? Number(m[2]) : start })
+  }
+  return out
+}
+
 function issueRefs(text: string): number[] {
   return [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))
 }
@@ -127,6 +142,16 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
       if (![...citedPaths].some((c) => c === p || c.endsWith(`/${p}`))) reasons.push(`claim names ${p} but does not cite it`)
     }
     // Whole references: #4 is not backed by a cited text that mentions only #41.
+    // A line the claim names must lie inside a cited range, of the named file when it names one.
+    const ranges = claim.evidence.flatMap((e) => (e.kind === 'file' ? [e] : []))
+    for (const ref of lineRefs(claim.text)) {
+      const inside = ranges.some(
+        (r) => (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start >= r.startLine && ref.end <= r.endLine,
+      )
+      // With no file cited, the line can only be one the cited issue text states.
+      const stated = ranges.length === 0 && ref.path === undefined && allNumbers.has(String(ref.start)) && allNumbers.has(String(ref.end))
+      if (!inside && !stated) reasons.push(`claim names ${ref.label}, which is outside the cited lines`)
+    }
     const citedIssues = new Set([...claim.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])), ...issueRefs(all)])
     for (const n of issueRefs(claim.text)) {
       if (!citedIssues.has(n)) reasons.push(`claim names issue #${n} but does not cite it`)

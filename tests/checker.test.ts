@@ -93,6 +93,19 @@ describe('checkClaim', () => {
     ])
   })
 
+  it('rejects a line number the claim names that lies outside the cited lines', () => {
+    const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
+    expect(checkClaim(claim('At line 99 of src/a.ts go calls setTimeout.', ev), ctx).reasons).toEqual(['claim names line 99, which is outside the cited lines'])
+    expect(checkClaim(claim('src/a.ts:2-9 calls setTimeout.', ev), ctx).reasons).toEqual(['claim names src/a.ts:2-9, which is outside the cited lines'])
+    expect(checkClaim(claim('Line 3 of src/a.ts calls setTimeout.', ev), ctx).ok).toBe(true)
+    expect(checkClaim(claim('src/a.ts:2-3 calls setTimeout.', ev), ctx).ok).toBe(true)
+    // With only an issue cited, a line number is a number the reporter wrote, checked like any other.
+    const report = { kind: 'issue' as const, number: 50, quote: 'crashes at line 7' }
+    const snap = tinySnapshot({ issues: [{ number: 50, title: 'Crash', state: 'open', labels: [], body: 'It crashes at line 7.' }] })
+    expect(checkClaim(claim('It crashes at line 7.', report), { ...ctx, snapshot: snap }).ok).toBe(true)
+    expect(checkClaim(claim('It crashes at line 8.', report), { ...ctx, snapshot: snap }).ok).toBe(false)
+  })
+
   it('rejects a file path the claim names but does not cite', () => {
     expect(checkClaim(claim('README.md says it calls setTimeout.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
       'claim names README.md but does not cite it',
