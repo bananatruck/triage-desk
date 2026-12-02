@@ -133,6 +133,9 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('Line 3 of src/a.ts calls setTimeout.', ev), ctx).ok).toBe(true)
     expect(checkClaim(claim('src/a.ts:2-3 calls setTimeout.', ev), ctx).ok).toBe(true)
     expect(checkClaim(claim('src/a.ts:3-2 calls setTimeout.', ev), ctx).reasons).toEqual(['claim names src/a.ts:3-2, which is outside the cited lines'])
+    // A range written with "to" or "through" is a range too, not a line and a stray number.
+    expect(checkClaim(claim('Lines 2 to 9 of src/a.ts call setTimeout.', ev), ctx).reasons).toEqual(['claim names lines 2-9 of src/a.ts, which is outside the cited lines'])
+    expect(checkClaim(claim('Lines 2 through 3 call setTimeout.', ev), ctx).ok).toBe(true)
     // A file named after the line ("line 3 of src/b.ts") is held to that file's ranges.
     const two = claim('At line 3 of README.md it calls setTimeout.', ev, { kind: 'file', path: 'README.md', startLine: 1, endLine: 1, quote: '# tiny title' })
     expect(checkClaim(two, ctx).reasons).toContain('claim names line 3 of README.md, which is outside the cited lines')

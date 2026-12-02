@@ -15,6 +15,8 @@ const EXTENSIONS = TEXT_FILE_EXTENSIONS.join('|')
 /** A file path as claims write it: optional folders, a name that may contain dots, and a known extension. */
 const PATH_SOURCE = `(?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})\\b`
 export const MAX_SPAN_LINES = 40
+/** What joins the two ends of a line range: "12-14", "12 – 14", "12 to 14", "12 through 14". */
+const RANGE_SEP = `(?:\\s*[-\u2013]\\s*|\\s+(?:to|through)\\s+)`
 
 export interface CheckContext {
   snapshot: Snapshot
@@ -79,7 +81,7 @@ function claimedNumbers(text: string): string[] {
   const prose = text
     .replace(/`[^`]*`/g, ' ')
     .replace(/#\d+/g, ' ')
-    .replace(/\blines?\s+\d+(\s*[-\u2013]\s*\d+)?/gi, ' ')
+    .replace(new RegExp(`\\blines?\\s+\\d+(?:${RANGE_SEP}\\d+)?`, 'gi'), ' ')
     .replace(new RegExp(`\\S+\\.(?:${EXTENSIONS})\\b(:\\d+(-\\d+)?)?`, 'gi'), ' ')
   return signedNumbers(prose)
 }
@@ -115,7 +117,7 @@ function lineRefs(text: string): { label: string; path?: string; start: number; 
     out.push({ label: m[0], path: m[1]!, start, end: m[3] ? Number(m[3]) : start })
   }
   // "line 12 of src/a.ts" and "lines 3-4 in a.ts" keep their file, so another file's ranges cannot back them.
-  const qualified = new RegExp(`\\blines?\\s+(\\d+)(?:\\s*[-\u2013]\\s*(\\d+))?(?:\\s+(?:of|in)\\s+(${PATH_SOURCE}))?`, 'gi')
+  const qualified = new RegExp(`\\blines?\\s+(\\d+)(?:${RANGE_SEP}(\\d+))?(?:\\s+(?:of|in)\\s+(${PATH_SOURCE}))?`, 'gi')
   for (const m of prose.replace(new RegExp(`\\S+\\.(?:${EXTENSIONS}):\\d+(?:\\s*[-\u2013]\\s*\\d+)?`, 'gi'), ' ').matchAll(qualified)) {
     const start = Number(m[1])
     const lines = m[2] ? `lines ${start}-${m[2]}` : `line ${start}`
