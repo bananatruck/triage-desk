@@ -1,0 +1,134 @@
+# Triage Desk
+
+An issue triage agent for open source maintainers that shows its work.
+Given a new issue and a snapshot of the repository, a small pipeline of agent steps classifies the issue, searches the code and earlier issues with tools, judges likely duplicates, and drafts labels and a first reply.
+Every claim in the resulting triage note links to the file lines or the earlier issue it rests on, and a deterministic checker removes any claim whose cited evidence does not contain what the claim says.
+
+Live site: https://bananatruck.github.io/triage-desk/
+
+## Try it in one minute
+
+1. Open the live site. "Scripted sample" is selected and issue #41 is picked.
+2. Press **Run triage** and watch the trace fill in: a rate limit waited out, a reply rejected by the schema, tool calls with their real results, a claim rejected by the checker and corrected.
+3. In the note, click any evidence button (for example `src/scheduler.ts:13-21`) to see the cited lines with the quote highlighted.
+
+The scripted sample needs no key and calls no model.
+Its model replies were written by hand and are replayed through the real pipeline; the app says so on every screen, in the note and in the trace.
+The repository it triages, `ferryq`, and all of its issues are synthetic, written for this project.
+
+## What it does
+
+| Step | Who decides | Output, validated against a schema |
+|---|---|---|
+| classify | model | kind, component, one-sentence summary, search terms |
+| investigate | model, calling `search_code`, `read_file`, `search_issues`, `get_issue` | findings: claims with file or issue evidence |
+| check findings | deterministic checker | each claim verified or rejected with reasons; rejected claims go back to the model once |
+| duplicates | BM25 picks up to 3 candidates, the model judges each | duplicate, related or unrelated, with a claim quoting the earlier issue |
+| check duplicates | deterministic checker | as above; a verdict whose claim fails is not reported |
+| draft | model | labels from the repository's own label set, and a first reply that may cite only verified claims |
+| check draft | deterministic checker | cited claim ids exist and passed; no issue number or file path in the reply that a cited claim does not back |
+
+A claim passes the checker only if all of this holds for every piece of its evidence:
+
+- the file exists, the line range is inside it and at most 40 lines long, or the issue exists;
+- the quote (at least 8 characters) appears in the cited lines or issue, after normalising whitespace, quote characters and copied line-number prefixes;
+- every code identifier the claim mentions (in backticks, or a camelCase or snake_case word), every number, every file path and every `#issue` number appears in what it cites.
+
+## How it works
+
+- **One narrow model interface.** `ModelClient.complete(request)` in `src/core/model.ts` has two implementations: `HttpModelClient` for any OpenAI-compatible chat completions endpoint with the user's own key, and `ScriptedModelClient`, which replays hand-written replies and refuses to run out of order, so a sample cannot silently drift from the pipeline.
+- **Typed step contracts.** `src/core/schema.ts` is a small runtime validator with static types (no dependency). Every reply is parsed from JSON and validated against the step's schema; an invalid reply goes back to the model with the exact errors (for example `result.kind: expected one of bug, feature, question, docs, other, got "defect"`), at most twice, and then the run fails with a typed `StepFailedError`.
+- **Tool calls.** Investigation is a bounded loop (6 tool calls by default). Tool arguments are validated like replies; a bad call or an unknown file comes back to the model as an error it can act on, not an exception.
+- **Retries and rate limits.** `withRetry` retries HTTP 429 (waiting exactly `Retry-After` when given, up to 60 s), 5xx, network errors and timeouts with capped exponential backoff and full jitter; it never retries a refused key or a bad request. A client-side `RateGate` spaces requests (30 per minute by default) before the endpoint has to say 429. A per-run budget (30 model calls) and a per-request timeout (60 s) bound cost and time. Cancel works at any point.
+- **Retrieval.** BM25 over overlapping 24-line windows of every file (overlapping hits are joined) and over earlier issues, with identifiers split on camelCase and snake_case.
+- **Prompt injection.** Issue text and tool results are fenced as data (`<issue>`, `<tool-result>`) and the prompts say not to follow instructions inside them. More importantly, a model steered by a hostile issue still cannot get an unsupported claim past the checker.
+- **Trace.** Every step, model call, retry, rate wait, schema rejection, tool call and result, checker verdict and feedback message is an event with a sequence number and time. The web app shows it live, steps through it, replays it, and saves the whole run (trace and note) as JSON that it can open again. Token usage is summed when the endpoint reports it.
+- **Everything except the model's text is deterministic TypeScript with no runtime dependencies.**
+
+```
+src/core/      schema, types, text, retrieval, tools, checker, model, agent (step runner), prompts, pipeline, trace, render
+src/samples/   the scripted replies for the three sample issues
+src/data/      the ferryq snapshot, generated from samples/ferryq by scripts/build-sample.ts (a test fails if it drifts)
+src/cli/       the command line and the snapshot builder
+src/web/       the static web app (no framework)
+samples/       the synthetic ferryq repository, its earlier issues and the three new issues
+scripts/       static server, browser smoke test, sample generator, demo recorder
+tests/         Vitest suites
+```
+
+## Run it
+
+Needs Node.js 22.18 or later (it runs the TypeScript sources directly) and pnpm.
+
+```sh
+pnpm install
+pnpm dev                                   # web app at http://localhost:5173/triage-desk/
+node src/cli/main.ts run --issue 41        # the same pipeline on the command line, scripted
+node src/cli/main.ts run --issue 43 --note note.md --trace trace.json
+```
+
+A live run with your own key, from the command line (the key is read only from the environment):
+
+```sh
+export TRIAGE_DESK_API_KEY=...
+node src/cli/main.ts run --issue 42 --live --model <model> [--base-url https://api.openai.com/v1] [--json-mode]
+```
+
+Triage your own repository: build a snapshot from a local checkout and its issues, then run live from the command line, or load the snapshot in the web app ("Load your own repository snapshot") and run there with your key.
+
+```sh
+gh issue list --state all --limit 500 --json number,title,body,state,labels > issues.json
+node src/cli/main.ts snapshot --dir ../your-repo --issues issues.json --name your-repo --out your-repo.json \
+  --blob-url https://github.com/you/your-repo/blob/<sha> --issues-url https://github.com/you/your-repo/issues
+node src/cli/main.ts run --snapshot your-repo.json --issue-file new-issue.json --live --model <model>
+```
+
+Checks, the same as CI:
+
+```sh
+pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm smoke
+```
+
+`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: keyboard-only run of sample #41, evidence dialog, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot. Set `CHROMIUM_PATH` if Chromium is not found.
+
+## Live mode and your key
+
+- The key is typed into a password field and kept in the tab's memory; it is not stored, and it is gone on reload.
+- It is sent only as the `Authorization` header of requests to the endpoint you type. It is never written into the trace, the note or a saved run (a test checks this).
+- The endpoint must accept requests from a browser (CORS). If it does not, use the command line.
+- Plain `http` is refused except for `localhost`, so a local model server works.
+
+## Limits
+
+- **The checker proves location, not reasoning.** It verifies that the quoted text is at the cited place and that the identifiers, numbers, paths and issue numbers in a claim appear in what it cites. A claim that quotes the right line and draws the wrong conclusion in plain words passes. The note says "checked", not "true".
+- **The reply's prose is not claim-checked.** The draft reply is checked for its claim markers, issue numbers and file paths only. Read it before posting; the app never posts anything.
+- **Numbers must be written as in the source.** A claim that converts units ("30 seconds" for `30_000`) is rejected. The feedback tells the model why, but it is a false rejection.
+- **No live model run is shown in this repository or its demo.** Live mode is tested against fake endpoints only (in unit tests and in the browser smoke test); it has not been run against a real provider by this project. Prompt quality with real models is unmeasured.
+- **Small repositories.** The snapshot holds file text in memory (up to 2,000 text files of up to 200 KB each). There is no embedding search; BM25 misses synonyms.
+- **The sample is synthetic.** `ferryq` and its issues were written for this project. Real issue text from public repositories was not used, because issue text is owned by its authors and is not covered by a repository's licence.
+
+## Third-party software
+
+Triage Desk has no runtime dependencies. The built site contains only this project's code plus the small module loader Vite adds (MIT).
+Development tools, installed from npm and not redistributed:
+
+| Package | Version | Licence | Used for |
+|---|---|---|---|
+| vite | 8.4.1 | MIT | dev server and build |
+| vitest | 5.1.2 | MIT | tests |
+| typescript | 6.0.3 | Apache-2.0 | type-checking |
+| eslint, @eslint/js | 10.16.0, 10.0.1 | MIT | lint |
+| typescript-eslint | 8.74.0 | MIT | lint rules for TypeScript |
+| globals | 17.15.0 | MIT | lint globals |
+| @types/node | 22.20.7 | MIT | Node type definitions |
+| playwright-core | 1.65.2 | Apache-2.0 | browser smoke test and demo recording (no browser download) |
+
+## Status
+
+Built from scratch between 2026-12-01 and 2026-12-07 for the Zyrelyx Global AI Hackathon.
+Working: the pipeline, the checker, the command line, the web app, three scripted samples, snapshot building and loading, CI and the Pages deploy workflow.
+Not done: a measured evaluation with real models, posting to GitHub, and fetching a repository directly from GitHub.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
