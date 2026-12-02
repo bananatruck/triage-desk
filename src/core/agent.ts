@@ -22,6 +22,7 @@ export class StepFailedError extends Error {
 /** Shared by every step of one run: one model, one budget, one rate gate, one trace. */
 export class ModelCaller {
   calls = 0
+  tokens: { input: number; output: number } | undefined
   private readonly model: ModelClient
   private readonly gate: RateGate
   private readonly opts: { clock: Clock; retry: RetryPolicy; maxCalls: number; recorder: Recorder; signal?: AbortSignal; random?: () => number }
@@ -57,7 +58,10 @@ export class ModelCaller {
         onRetry: (e) => recorder.emit({ type: 'model.retry', step, attempt: e.attempt, error: e.error.message, waitMs: e.waitMs, reason: e.reason }),
       },
     )
-    recorder.emit({ type: 'model.reply', step, call, text: reply.text })
+    if (reply.usage) {
+      this.tokens = { input: (this.tokens?.input ?? 0) + reply.usage.inputTokens, output: (this.tokens?.output ?? 0) + reply.usage.outputTokens }
+      recorder.emit({ type: 'model.reply', step, call, text: reply.text, usage: reply.usage })
+    } else recorder.emit({ type: 'model.reply', step, call, text: reply.text })
     return reply.text
   }
 }
@@ -160,7 +164,7 @@ export class StepSession<T> {
     const left = this.limits.maxToolCalls - this.toolCalls
     this.messages.push({
       role: 'user',
-      content: `Tool result (${tool}):\n${result.text}\n\n${left > 0 ? `${left} tool calls left.` : 'No tool calls left; give your final answer now.'}`,
+      content: `<tool-result tool="${tool}">\n${result.text}\n</tool-result>\n\n${left > 0 ? `${left} tool calls left.` : 'No tool calls left; give your final answer now.'}`,
     })
     return 'continue'
   }

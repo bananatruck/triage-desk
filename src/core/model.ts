@@ -189,6 +189,8 @@ export interface HttpClientOptions {
   model: string
   timeoutMs?: number
   temperature?: number
+  /** Ask the endpoint for a JSON object reply (response_format json_object). Not every endpoint supports it. */
+  jsonMode?: boolean
   fetch?: typeof fetch
   clock?: Clock
 }
@@ -228,7 +230,12 @@ export class HttpModelClient implements ModelClient {
       res = await this.fetchFn(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${this.opts.apiKey}` },
-        body: JSON.stringify({ model: this.opts.model, messages: req.messages, temperature: this.opts.temperature ?? 0 }),
+        body: JSON.stringify({
+          model: this.opts.model,
+          messages: req.messages,
+          temperature: this.opts.temperature ?? 0,
+          ...(this.opts.jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        }),
         signal: timeout.signal,
       })
     } catch (err) {

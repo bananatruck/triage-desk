@@ -6,7 +6,7 @@ export type TraceEventBody =
   | { type: 'step.skip'; step: StepName; reason: string }
   | { type: 'rate.wait'; step: StepName; waitMs: number }
   | { type: 'model.request'; step: StepName; call: number; messages: number; chars: number }
-  | { type: 'model.reply'; step: StepName; call: number; text: string }
+  | { type: 'model.reply'; step: StepName; call: number; text: string; usage?: { inputTokens: number; outputTokens: number } }
   | { type: 'model.retry'; step: StepName; attempt: number; error: string; waitMs: number; reason: 'retry-after' | 'backoff' }
   | { type: 'reply.rejected'; step: StepName; errors: string[]; retriesLeft: number }
   | { type: 'tool.call'; step: StepName; tool: string; args: unknown }
@@ -15,7 +15,14 @@ export type TraceEventBody =
   | { type: 'check.reply'; step: StepName; ok: boolean; reasons: string[] }
   | { type: 'feedback'; step: StepName; message: string }
   | { type: 'step.end'; step: StepName; output: unknown }
-  | { type: 'run.end'; ok: boolean; error?: { name: string; message: string; step?: StepName }; modelCalls: number }
+  | {
+      type: 'run.end'
+      ok: boolean
+      error?: { name: string; message: string; step?: StepName }
+      modelCalls: number
+      /** Summed from the endpoint's usage reports; absent when it sent none (scripted runs never do). */
+      tokens?: { input: number; output: number }
+    }
 
 export type TraceEvent = TraceEventBody & { seq: number; t: number }
 
@@ -64,7 +71,7 @@ export function describe(e: TraceEvent): string {
     case 'model.request':
       return `${e.step}: model call ${e.call} (${e.messages} messages, ${e.chars} characters)`
     case 'model.reply':
-      return `${e.step}: reply to call ${e.call} (${e.text.length} characters)`
+      return `${e.step}: reply to call ${e.call} (${e.text.length} characters${e.usage ? `, ${e.usage.inputTokens} + ${e.usage.outputTokens} tokens` : ''})`
     case 'model.retry':
       return `${e.step}: ${e.error}; attempt ${e.attempt} failed, waiting ${e.waitMs} ms (${e.reason === 'retry-after' ? 'Retry-After header' : 'backoff'})`
     case 'reply.rejected':
@@ -82,6 +89,6 @@ export function describe(e: TraceEvent): string {
     case 'step.end':
       return `${e.step}: done`
     case 'run.end':
-      return e.ok ? `run finished: ${e.modelCalls} model calls` : `run FAILED${e.error?.step ? ` in ${e.error.step}` : ''}: ${e.error?.name}: ${e.error?.message}`
+      return e.ok ? `run finished: ${e.modelCalls} model calls${e.tokens ? `, ${e.tokens.input} input and ${e.tokens.output} output tokens` : ''}` : `run FAILED${e.error?.step ? ` in ${e.error.step}` : ''}: ${e.error?.name}: ${e.error?.message}`
   }
 }

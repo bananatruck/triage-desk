@@ -235,7 +235,7 @@ export async function runTriage(opts: RunOptions): Promise<RunResult> {
     }
     recorder.emit({ type: 'step.end', step: 'draft', output: { labels: drafted.labels, cites: drafted.cites } })
 
-    recorder.emit({ type: 'run.end', ok: true, modelCalls: caller.calls })
+    recorder.emit({ type: 'run.end', ok: true, modelCalls: caller.calls, ...(caller.tokens ? { tokens: caller.tokens } : {}) })
     const snap: TriageNote['snapshot'] = { name: snapshot.name, synthetic: snapshot.synthetic }
     if (snapshot.blobUrl) snap.blobUrl = snapshot.blobUrl
     if (snapshot.issuesUrl) snap.issuesUrl = snapshot.issuesUrl
@@ -264,7 +264,13 @@ export async function runTriage(opts: RunOptions): Promise<RunResult> {
       error.step = e.step
       error.details = e.errors
     }
-    recorder.emit({ type: 'run.end', ok: false, error: error.step ? { name: error.name, message: error.message, step: error.step } : { name: error.name, message: error.message }, modelCalls: caller.calls })
+    recorder.emit({
+      type: 'run.end',
+      ok: false,
+      error: error.step ? { name: error.name, message: error.message, step: error.step } : { name: error.name, message: error.message },
+      modelCalls: caller.calls,
+      ...(caller.tokens ? { tokens: caller.tokens } : {}),
+    })
     return { ok: false, error, trace: recorder.toJSON() }
   }
 }

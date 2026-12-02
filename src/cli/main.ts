@@ -22,6 +22,7 @@ run options:
   --live                 call a model; otherwise replay the scripted sample replies
   --base-url <url>       OpenAI-compatible endpoint, default https://api.openai.com/v1 (live only)
   --model <name>         model name (live only, required)
+  --json-mode            ask the endpoint for JSON replies (response_format); not every endpoint supports it
   --rpm <n>              requests per minute the client allows itself (default 30)
   --trace <file>         write the run trace as JSON
   --note <file>          write the triage note as Markdown
@@ -52,6 +53,7 @@ async function run(argv: string[]): Promise<number> {
       live: { type: 'boolean', default: false },
       'base-url': { type: 'string', default: 'https://api.openai.com/v1' },
       model: { type: 'string' },
+      'json-mode': { type: 'boolean', default: false },
       rpm: { type: 'string', default: '30' },
       trace: { type: 'string' },
       note: { type: 'string' },
@@ -81,7 +83,7 @@ async function run(argv: string[]): Promise<number> {
     const apiKey = process.env.TRIAGE_DESK_API_KEY ?? ''
     if (!apiKey) return fail('--live needs the TRIAGE_DESK_API_KEY environment variable')
     if (!values.model) return fail('--live needs --model')
-    model = new HttpModelClient({ baseUrl: values['base-url'], apiKey, model: values.model })
+    model = new HttpModelClient({ baseUrl: values['base-url'], apiKey, model: values.model, jsonMode: values['json-mode'] })
   } else {
     const script = snapshot === SAMPLE_SNAPSHOT && !values['issue-file'] ? SCRIPTS[issue.number] : undefined
     if (!script) return fail('scripted replies exist only for the sample issues on the sample snapshot; use --live for anything else')
