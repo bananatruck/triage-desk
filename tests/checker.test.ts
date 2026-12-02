@@ -55,6 +55,16 @@ describe('checkClaim', () => {
     ])
   })
 
+  it('matches code names as whole identifiers, so a prefix of a longer name in the cited text does not pass', () => {
+    const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
+    expect(checkClaim(claim('go uses `delay` to wait.', ev), ctx).reasons).toEqual(['claim mentions `delay`, which is not in the cited text'])
+    expect(checkClaim(claim('go calls setTimeo with delayM.', ev), ctx).reasons).toEqual([
+      'claim mentions setTimeo, which is not in the cited text',
+      'claim mentions delayM, which is not in the cited text',
+    ])
+    expect(checkClaim(claim('go calls `setTimeout(run, delayMs)`.', ev), ctx).ok).toBe(true)
+  })
+
   it('rejects a number the cited text does not contain, and accepts digit separators', () => {
     expect(checkClaim(claim('The limit is 30000 ms.', fileEv(1, 1, 'export const LIMIT = 30_000')), ctx).ok).toBe(true)
     expect(checkClaim(claim('The limit is 60000 ms.', fileEv(1, 1, 'export const LIMIT = 30_000')), ctx).reasons).toEqual([

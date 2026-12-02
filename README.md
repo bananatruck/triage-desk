@@ -33,7 +33,7 @@ A claim passes the checker only if all of this holds for every piece of its evid
 
 - the file exists, the line range is inside it and at most 40 lines long, or the issue exists;
 - the quote (at least 8 characters) appears in the cited lines or issue, after normalising whitespace, quote characters, Unicode composition (NFC) and copied line-number prefixes;
-- every code identifier the claim mentions (in backticks, or a camelCase or snake_case word), every number, every file path and every `#issue` number appears in what it cites.
+- every code identifier the claim mentions (in backticks, or a camelCase or snake_case word) appears in what it cites as a whole name, not as part of a longer one, and so does every number, every file path and every `#issue` number.
 
 ## How it works
 

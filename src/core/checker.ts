@@ -63,6 +63,23 @@ function claimedNumbers(text: string): string[] {
   return numbersIn(prose)
 }
 
+const IDENT_CHAR = /[A-Za-z0-9_$]/
+
+/**
+ * True when `needle` occurs in `haystack` as a whole name: where it starts or ends with an identifier character,
+ * the character next to it in the haystack is not one, so `delay` does not match inside `delayMs`.
+ */
+export function containsName(haystack: string, needle: string): boolean {
+  const checkStart = IDENT_CHAR.test(needle[0] ?? '')
+  const checkEnd = IDENT_CHAR.test(needle.at(-1) ?? '')
+  for (let i = haystack.indexOf(needle); i !== -1; i = haystack.indexOf(needle, i + 1)) {
+    const before = haystack[i - 1] ?? ''
+    const after = haystack[i + needle.length] ?? ''
+    if ((!checkStart || !IDENT_CHAR.test(before)) && (!checkEnd || !IDENT_CHAR.test(after))) return true
+  }
+  return false
+}
+
 function filePaths(text: string): string[] {
   return [...text.replace(/`/g, ' ').matchAll(/(?:[\w.-]+\/)*[\w-]+\.(?:ts|js|tsx|jsx|md|json|py|rs|go)\b/g)].map((m) => m[0])
 }
@@ -95,10 +112,10 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
     const all = normalize(cited.map((c) => c.text).join('\n'))
     const allNumbers = new Set(numbersIn(cited.map((c) => c.text).join('\n')))
     for (const span of codeSpans(claim.text)) {
-      if (!all.includes(normalize(span))) reasons.push(`claim mentions \`${span}\`, which is not in the cited text`)
+      if (!containsName(all, normalize(span))) reasons.push(`claim mentions \`${span}\`, which is not in the cited text`)
     }
     for (const id of bareIdentifiers(claim.text)) {
-      if (!all.includes(id)) reasons.push(`claim mentions ${id}, which is not in the cited text`)
+      if (!containsName(all, id)) reasons.push(`claim mentions ${id}, which is not in the cited text`)
     }
     for (const n of claimedNumbers(claim.text)) {
       if (!allNumbers.has(n)) reasons.push(`claim states the number ${n}, which is not in the cited text`)
