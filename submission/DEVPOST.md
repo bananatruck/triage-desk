@@ -4,7 +4,7 @@ Demo video: VIDEO_URL_PENDING
 
 ## Tagline
 
-Issue triage that shows its work: every claim links to the lines or issue it rests on, and a checker drops claims its evidence does not support.
+Issue triage that shows its work: every claim links to its evidence, and a checker drops claims the evidence does not support.
 
 ## Try it in one minute
 
