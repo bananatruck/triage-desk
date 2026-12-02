@@ -42,6 +42,14 @@ describe('tools', () => {
     expect(runTool('read_file', { path: 'src/a.ts', startLine: 3, endLine: 2 }, ctx).ok).toBe(false)
   })
 
+  it('read_file reads only snapshot files by their exact path, so traversal and absolute paths reach nothing outside it', () => {
+    for (const path of ['../../etc/passwd', '/etc/passwd', 'src/../src/a.ts', './src/a.ts', 'C:\\Windows\\win.ini']) {
+      const r = runTool('read_file', { path }, ctx)
+      expect(r.ok).toBe(false)
+      expect(r.text.startsWith(`error: no file ${JSON.stringify(path)}.`)).toBe(true)
+    }
+  })
+
   it('search_issues and get_issue read earlier issues, never the issue being triaged', () => {
     expect(runTool('search_issues', { query: 'delay fires' }, ctx).summary).toBe('1 matches: #1')
     expect(runTool('get_issue', { number: 2 }, ctx).text).toContain('Please add colours')
