@@ -214,7 +214,13 @@ export class HttpModelClient implements ModelClient {
     }
     if (opts.apiKey.trim() === '') throw new FatalModelError('an API key is required for a live run')
     if (opts.model.trim() === '') throw new FatalModelError('a model name is required for a live run')
-    this.label = `${opts.model} at ${new URL(opts.baseUrl).host}`
+    let host: string
+    try {
+      host = new URL(opts.baseUrl).host
+    } catch {
+      throw new FatalModelError(`the endpoint ${JSON.stringify(opts.baseUrl)} is not a valid URL`)
+    }
+    this.label = `${opts.model} at ${host}`
     this.fetchFn = opts.fetch ?? globalThis.fetch.bind(globalThis)
     this.clock = opts.clock ?? realClock
   }

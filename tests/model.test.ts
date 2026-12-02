@@ -213,6 +213,9 @@ describe('HttpModelClient', () => {
     expect(() => new HttpModelClient({ ...base, baseUrl: 'http://localhost:11434/v1' })).not.toThrow()
     expect(() => new HttpModelClient({ ...base, apiKey: ' ' })).toThrow('API key')
     expect(() => new HttpModelClient({ ...base, model: '' })).toThrow('model name')
+    for (const baseUrl of ['https://', 'https://bad host/v1']) {
+      expect(() => new HttpModelClient({ ...base, baseUrl })).toThrow(new FatalModelError(`the endpoint ${JSON.stringify(baseUrl)} is not a valid URL`))
+    }
   })
 })
 
