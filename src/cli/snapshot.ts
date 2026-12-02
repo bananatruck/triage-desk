@@ -1,0 +1,67 @@
+// Builds a snapshot from a local checkout and an issues file, for example the output of
+// `gh issue list --state all --limit 500 --json number,title,body,state,labels`.
+
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { snapshotSchema, type Issue, type Label, type Snapshot } from '../core/types.ts'
+
+const TEXT_EXTENSIONS = /\.(ts|tsx|js|jsx|mjs|cjs|json|md|py|rs|go|java|kt|rb|php|c|h|cc|cpp|hpp|cs|swift|toml|ya?ml|sh|txt)$/i
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'target', '.cache', 'vendor', 'coverage'])
+export const MAX_FILE_BYTES = 200_000
+export const MAX_FILES = 2_000
+
+export function collectFiles(root: string): { path: string; text: string }[] {
+  const out: { path: string; text: string }[] = []
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir).sort()) {
+      const full = join(dir, name)
+      const st = statSync(full)
+      if (st.isDirectory()) {
+        if (!SKIP_DIRS.has(name)) walk(full)
+      } else if (TEXT_EXTENSIONS.test(name) && st.size <= MAX_FILE_BYTES && !/lock\.(json|yaml)$|\.lock$/.test(name)) {
+        if (out.length >= MAX_FILES) throw new Error(`more than ${MAX_FILES} text files under ${root}; point at a smaller directory`)
+        out.push({ path: relative(root, full).split(sep).join('/'), text: readFileSync(full, 'utf8') })
+      }
+    }
+  }
+  walk(root)
+  return out
+}
+
+/** Accepts our own issue shape and the shape `gh issue list --json` prints (uppercase state, label objects). */
+export function normalizeIssues(raw: unknown): Issue[] {
+  if (!Array.isArray(raw)) throw new Error('the issues file must hold a JSON array')
+  return raw.map((r: Record<string, unknown>, i) => {
+    const labels = Array.isArray(r.labels) ? r.labels.map((l) => (typeof l === 'string' ? l : String((l as { name?: unknown }).name ?? ''))) : []
+    const state = String(r.state ?? 'open').toLowerCase()
+    if (typeof r.number !== 'number' || typeof r.title !== 'string') throw new Error(`issue ${i}: needs a number and a title`)
+    return { number: r.number, title: r.title, body: typeof r.body === 'string' ? r.body : '', state: state === 'closed' ? 'closed' : 'open', labels }
+  })
+}
+
+export function buildSnapshot(opts: {
+  name: string
+  description: string
+  dir: string
+  issues: unknown
+  labels?: Label[]
+  synthetic: boolean
+  blobUrl?: string
+  issuesUrl?: string
+}): Snapshot {
+  const issues = normalizeIssues(opts.issues)
+  const labels = opts.labels ?? [...new Set(issues.flatMap((i) => i.labels))].sort().map((name) => ({ name, description: '' }))
+  const candidate: Record<string, unknown> = {
+    name: opts.name,
+    description: opts.description,
+    synthetic: opts.synthetic,
+    files: collectFiles(opts.dir),
+    issues,
+    labels,
+  }
+  if (opts.blobUrl) candidate.blobUrl = opts.blobUrl
+  if (opts.issuesUrl) candidate.issuesUrl = opts.issuesUrl
+  const parsed = snapshotSchema.parse(candidate, 'snapshot')
+  if (!parsed.ok) throw new Error(`invalid snapshot:\n${parsed.errors.slice(0, 10).join('\n')}`)
+  return parsed.value
+}

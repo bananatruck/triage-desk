@@ -1,0 +1,23 @@
+[
+ {
+  "number": 41,
+  "title": "Job scheduled for next month runs right away",
+  "state": "open",
+  "labels": [],
+  "body": "I schedule a reminder with `queue.add(data, { delayMs: 30 * 24 * 60 * 60 * 1000 })` and the processor runs within a second. Shorter delays like one hour work fine. ferryq 0.6.2, Node 22."
+ },
+ {
+  "number": 42,
+  "title": "How do I stop retrying a job that can never succeed?",
+  "state": "open",
+  "labels": [],
+  "body": "Some of my jobs fail because the input is invalid. Retrying is pointless but the queue keeps retrying until maxAttempts. Is there a way to give up early for one job?"
+ },
+ {
+  "number": 43,
+  "title": "Retry delay goes past maxDelay when jitter is on",
+  "state": "open",
+  "labels": [],
+  "body": "With `backoff: { baseDelay: 1000, maxDelay: 5000, jitter: true }` and maxAttempts 10, later retries wait well over 5 seconds, sometimes minutes. With jitter off the delay stops at 5 seconds as documented."
+ }
+]

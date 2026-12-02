@@ -1,0 +1,202 @@
+{
+ "name": "ferryq",
+ "description": "a small in-process job queue for Node.js with retries, backoff and delayed jobs (synthetic sample repository)",
+ "synthetic": true,
+ "files": [
+  {
+   "path": "README.md",
+   "text": "# ferryq\n\nA small in-process job queue for Node.js with retries, backoff and delayed jobs.\n\nThis repository is synthetic: it was written as sample data for Triage Desk and is not a published package.\n\n## Install\n\n    npm install ferryq\n\n## Use\n\n```ts\nimport { Queue } from 'ferryq'\n\nconst queue = new Queue({ concurrency: 2, maxAttempts: 5 })\nqueue.process(async (job) => sendEmail(job.data))\nawait queue.add({ to: 'a@example.com' }, { delayMs: 60_000 })\n```\n\nSee `docs/configuration.md` for every option.\n"
+  },
+  {
+   "path": "docs/configuration.md",
+   "text": "# Configuration\n\n## Queue options\n\n| Option | Default | Meaning |\n|---|---|---|\n| `concurrency` | 1 | How many jobs run at the same time. |\n| `maxAttempts` | 3 | Attempts per job, including the first. |\n| `backoff.baseDelay` | 1000 | Delay before the first retry, in milliseconds. |\n| `backoff.maxDelay` | 30000 | Upper bound for any single retry delay, in milliseconds. |\n| `backoff.jitter` | false | Spread retries at random between 0 and the computed delay. |\n| `removeOnComplete` | true | Drop finished jobs from the store. |\n\n## Job options\n\n| Option | Default | Meaning |\n|---|---|---|\n| `delayMs` | none | Wait this long before the first attempt, in milliseconds. |\n\n## Failing a job without retries\n\nThrow `UnrecoverableError` from your processor. The job moves to `failed` at once, whatever `maxAttempts` is.\n\n```ts\nimport { UnrecoverableError } from 'ferryq'\n\nqueue.process(async (job) => {\n  if (!job.data.to) throw new UnrecoverableError('no recipient')\n  await sendEmail(job.data)\n})\n```\n"
+  },
+  {
+   "path": "package.json",
+   "text": "{\n  \"name\": \"ferryq\",\n  \"version\": \"0.6.2\",\n  \"description\": \"A small in-process job queue with retries, backoff and delayed jobs\",\n  \"type\": \"module\",\n  \"main\": \"dist/index.js\",\n  \"engines\": { \"node\": \">=20\" },\n  \"license\": \"MIT\"\n}\n"
+  },
+  {
+   "path": "src/backoff.ts",
+   "text": "export interface BackoffOptions {\n  /** Delay before the second attempt, in milliseconds. */\n  baseDelay: number\n  /** Upper bound for any single delay, in milliseconds. */\n  maxDelay: number\n  /** Spread retries out at random between 0 and the computed delay. */\n  jitter: boolean\n}\n\nexport const DEFAULT_BACKOFF: BackoffOptions = {\n  baseDelay: 1_000,\n  maxDelay: 30_000,\n  jitter: false,\n}\n\n/**\n * Delay before attempt number `attempt` (2 for the first retry).\n * Doubles each attempt: baseDelay, 2 * baseDelay, 4 * baseDelay, ...\n */\nexport function computeDelay(attempt: number, opts: BackoffOptions = DEFAULT_BACKOFF): number {\n  const exponential = opts.baseDelay * 2 ** (attempt - 2)\n  if (opts.jitter) {\n    return Math.round(Math.random() * exponential)\n  }\n  return Math.min(exponential, opts.maxDelay)\n}\n"
+  },
+  {
+   "path": "src/errors.ts",
+   "text": "/**\n * Throw this from a processor to fail the job at once, without further attempts.\n * Added in 0.4.0.\n */\nexport class UnrecoverableError extends Error {\n  constructor(message: string) {\n    super(message)\n    this.name = 'UnrecoverableError'\n  }\n}\n\nexport class QueueClosedError extends Error {\n  constructor() {\n    super('queue is closed')\n    this.name = 'QueueClosedError'\n  }\n}\n"
+  },
+  {
+   "path": "src/index.ts",
+   "text": "export { Queue } from './queue.js'\nexport type { QueueOptions, Job, JobOptions } from './queue.js'\nexport { UnrecoverableError } from './errors.js'\nexport { computeDelay } from './backoff.js'\nexport type { BackoffOptions } from './backoff.js'\nexport { MemoryStore } from './store/memory.js'\n"
+  },
+  {
+   "path": "src/queue.ts",
+   "text": "import { computeDelay, DEFAULT_BACKOFF, type BackoffOptions } from './backoff.js'\nimport { QueueClosedError, UnrecoverableError } from './errors.js'\nimport { Scheduler } from './scheduler.js'\nimport { MemoryStore } from './store/memory.js'\n\nexport interface QueueOptions {\n  /** How many jobs run at the same time. Default 1. */\n  concurrency?: number\n  /** Attempts per job, including the first. Default 3. */\n  maxAttempts?: number\n  backoff?: Partial<BackoffOptions>\n  /** Drop finished jobs from the store. Default true. */\n  removeOnComplete?: boolean\n}\n\nexport interface JobOptions {\n  /** Wait this long before the first attempt, in milliseconds. */\n  delayMs?: number\n}\n\nexport interface Job<T = unknown> {\n  id: string\n  data: T\n  attempts: number\n  state: 'waiting' | 'delayed' | 'active' | 'completed' | 'failed'\n  error?: string\n}\n\ntype Processor<T> = (job: Job<T>) => Promise<void>\n\nexport class Queue<T = unknown> {\n  private readonly store = new MemoryStore<T>()\n  private readonly scheduler = new Scheduler((job) => this.enqueue(job as Job<T>))\n  private readonly waiting: Job<T>[] = []\n  private processor: Processor<T> | undefined\n  private active = 0\n  private closed = false\n  private nextId = 1\n  readonly concurrency: number\n  readonly maxAttempts: number\n  readonly backoff: BackoffOptions\n  readonly removeOnComplete: boolean\n\n  constructor(opts: QueueOptions = {}) {\n    this.concurrency = opts.concurrency ?? 1\n    this.maxAttempts = opts.maxAttempts ?? 3\n    this.backoff = { ...DEFAULT_BACKOFF, ...opts.backoff }\n    this.removeOnComplete = opts.removeOnComplete ?? true\n  }\n\n  async add(data: T, opts: JobOptions = {}): Promise<Job<T>> {\n    if (this.closed) throw new QueueClosedError()\n    const job: Job<T> = { id: String(this.nextId++), data, attempts: 0, state: 'waiting' }\n    this.store.save(job)\n    if (opts.delayMs !== undefined && opts.delayMs > 0) {\n      job.state = 'delayed'\n      this.scheduler.schedule(job, opts.delayMs)\n    } else {\n      this.enqueue(job)\n    }\n    return job\n  }\n\n  process(processor: Processor<T>): void {\n    this.processor = processor\n    this.drain()\n  }\n\n  close(): void {\n    this.closed = true\n    this.scheduler.close()\n  }\n\n  private enqueue(job: Job<T>): void {\n    job.state = 'waiting'\n    this.waiting.push(job)\n    this.drain()\n  }\n\n  private drain(): void {\n    while (this.processor && this.active < this.concurrency && this.waiting.length > 0) {\n      const job = this.waiting.shift()!\n      void this.run(job)\n    }\n  }\n\n  private async run(job: Job<T>): Promise<void> {\n    this.active++\n    job.state = 'active'\n    job.attempts++\n    try {\n      await this.processor!(job)\n      job.state = 'completed'\n      if (this.removeOnComplete) this.store.remove(job.id)\n    } catch (err) {\n      job.error = err instanceof Error ? err.message : String(err)\n      if (err instanceof UnrecoverableError || job.attempts >= this.maxAttempts) {\n        job.state = 'failed'\n      } else {\n        job.state = 'delayed'\n        this.scheduler.schedule(job, computeDelay(job.attempts + 1, this.backoff))\n      }\n    } finally {\n      this.active--\n      this.drain()\n    }\n  }\n}\n"
+  },
+  {
+   "path": "src/scheduler.ts",
+   "text": "import type { Job } from './queue.js'\n\ntype Release = (job: Job) => void\n\n/**\n * Holds delayed jobs until they are due, then hands them back to the queue.\n */\nexport class Scheduler {\n  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()\n\n  constructor(private readonly release: Release) {}\n\n  schedule(job: Job, delayMs: number): void {\n    if (delayMs <= 0) {\n      this.release(job)\n      return\n    }\n    const timer = setTimeout(() => {\n      this.timers.delete(job.id)\n      this.release(job)\n    }, delayMs)\n    this.timers.set(job.id, timer)\n  }\n\n  cancel(jobId: string): boolean {\n    const timer = this.timers.get(jobId)\n    if (timer === undefined) return false\n    clearTimeout(timer)\n    this.timers.delete(jobId)\n    return true\n  }\n\n  get pending(): number {\n    return this.timers.size\n  }\n\n  close(): void {\n    for (const timer of this.timers.values()) clearTimeout(timer)\n    this.timers.clear()\n  }\n}\n"
+  },
+  {
+   "path": "src/store/memory.ts",
+   "text": "import type { Job } from '../queue.js'\n\n/** Keeps jobs in a Map. Everything is lost when the process exits. */\nexport class MemoryStore<T> {\n  private readonly jobs = new Map<string, Job<T>>()\n\n  save(job: Job<T>): void {\n    this.jobs.set(job.id, job)\n  }\n\n  get(id: string): Job<T> | undefined {\n    return this.jobs.get(id)\n  }\n\n  remove(id: string): boolean {\n    return this.jobs.delete(id)\n  }\n\n  get size(): number {\n    return this.jobs.size\n  }\n}\n"
+  }
+ ],
+ "issues": [
+  {
+   "number": 3,
+   "title": "Persist jobs to disk",
+   "body": "All jobs are lost when the process restarts because MemoryStore keeps them in a Map. A file or SQLite store would help for small deployments.",
+   "state": "open",
+   "labels": [
+    "feature",
+    "store"
+   ]
+  },
+  {
+   "number": 7,
+   "title": "Job type is not exported",
+   "body": "`import type { Job } from 'ferryq'` fails with \"Module has no exported member Job\". Fixed by exporting the type from index.ts.",
+   "state": "closed",
+   "labels": [
+    "bug",
+    "good first issue"
+   ]
+  },
+  {
+   "number": 9,
+   "title": "Run several jobs at once",
+   "body": "Please add a concurrency option. Added in 0.2.0 as `concurrency`, default 1.",
+   "state": "closed",
+   "labels": [
+    "feature"
+   ]
+  },
+  {
+   "number": 12,
+   "title": "Add jitter to retry backoff",
+   "body": "When many jobs fail at the same moment they all retry at the same moment. Please add an option to randomise the delay. Added in 0.5.0 as `backoff.jitter`.",
+   "state": "closed",
+   "labels": [
+    "feature",
+    "retries"
+   ]
+  },
+  {
+   "number": 15,
+   "title": "Typo in README install command",
+   "body": "The README says `npm instal ferryq`. Fixed.",
+   "state": "closed",
+   "labels": [
+    "docs"
+   ]
+  },
+  {
+   "number": 19,
+   "title": "Way to fail a job without retrying it",
+   "body": "Some errors can never succeed on retry, for example a missing recipient. I want to fail the job at once instead of burning all attempts. Added in 0.4.0: throw `UnrecoverableError` from the processor.",
+   "state": "closed",
+   "labels": [
+    "feature",
+    "retries"
+   ]
+  },
+  {
+   "number": 22,
+   "title": "Queue keeps growing in memory",
+   "body": "Completed jobs stay in the store forever, so memory grows on a long running worker. Fixed in 0.3.1 with `removeOnComplete`, default true.",
+   "state": "closed",
+   "labels": [
+    "bug",
+    "store"
+   ]
+  },
+  {
+   "number": 27,
+   "title": "Delayed jobs with very long delays fire immediately",
+   "body": "I add a job with `delayMs` of 40 days and it runs straight away. Node prints `TimeoutOverflowWarning: 3456000000 does not fit into a 32-bit signed integer. Timeout duration was set to 1.` Any delay above 2147483647 ms (about 24.8 days) seems affected.",
+   "state": "open",
+   "labels": [
+    "bug",
+    "scheduler"
+   ]
+  },
+  {
+   "number": 30,
+   "title": "Priority for jobs",
+   "body": "Let `add` take a priority so urgent jobs skip ahead of the waiting list.",
+   "state": "open",
+   "labels": [
+    "feature"
+   ]
+  },
+  {
+   "number": 33,
+   "title": "Pause and resume the queue",
+   "body": "I want to stop taking new jobs during a deploy and start again afterwards without losing delayed jobs.",
+   "state": "open",
+   "labels": [
+    "feature"
+   ]
+  },
+  {
+   "number": 36,
+   "title": "Cancel a delayed job",
+   "body": "There is no public way to cancel a job that is still delayed. Scheduler has a cancel method but Queue does not expose it.",
+   "state": "closed",
+   "labels": [
+    "feature",
+    "scheduler"
+   ]
+  },
+  {
+   "number": 38,
+   "title": "Does ferryq support Node 18?",
+   "body": "package.json says node >=20. Is 18 supported? Answer: no, 18 is end of life and the engines field is intentional.",
+   "state": "closed",
+   "labels": [
+    "question"
+   ]
+  }
+ ],
+ "labels": [
+  {
+   "name": "bug",
+   "description": "Something does not work as documented"
+  },
+  {
+   "name": "feature",
+   "description": "A request for new behaviour"
+  },
+  {
+   "name": "question",
+   "description": "A usage question"
+  },
+  {
+   "name": "docs",
+   "description": "Documentation is missing or wrong"
+  },
+  {
+   "name": "duplicate",
+   "description": "Already reported in another issue"
+  },
+  {
+   "name": "scheduler",
+   "description": "Delayed jobs and timers"
+  },
+  {
+   "name": "retries",
+   "description": "Attempts, backoff and failing jobs"
+  },
+  {
+   "name": "store",
+   "description": "Where jobs are kept"
+  },
+  {
+   "name": "needs-repro",
+   "description": "Needs a minimal reproduction"
+  },
+  {
+   "name": "good first issue",
+   "description": "Small and well defined"
+  }
+ ]
+}
