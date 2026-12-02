@@ -1,0 +1,143 @@
+// The evidence checker. Deterministic: no model call can change a verdict.
+//
+// A claim passes only if every piece of its evidence resolves and contains its quote, and every
+// code identifier, number, file path and issue number the claim mentions appears in what it cites.
+// limit: this proves the cited text says what the claim quotes and mentions, not that the claim's
+// reasoning follows from it. A claim that quotes the right line and draws the wrong conclusion in
+// plain words passes. Catching that needs a judgement the checker deliberately does not make.
+
+import { normalize, numbersIn, splitLines } from './text.ts'
+import type { CheckVerdict, Claim, Evidence, Issue, Snapshot } from './types.ts'
+
+export const MIN_QUOTE_CHARS = 8
+export const MAX_SPAN_LINES = 40
+
+export interface CheckContext {
+  snapshot: Snapshot
+  /** The issue being triaged; a claim may cite it for what the reporter said. */
+  issue: Issue
+}
+
+interface Resolved {
+  /** The full cited text: the whole line range, or the issue's title and body. */
+  text: string
+  label: string
+}
+
+function resolve(ev: Evidence, ctx: CheckContext): Resolved | string {
+  if (ev.kind === 'file') {
+    const file = ctx.snapshot.files.find((f) => f.path === ev.path)
+    if (!file) return `${ev.path} does not exist in the snapshot`
+    const lines = splitLines(file.text)
+    if (ev.startLine > ev.endLine) return `${ev.path}: startLine ${ev.startLine} is after endLine ${ev.endLine}`
+    if (ev.endLine > lines.length) return `${ev.path}: lines ${ev.startLine}-${ev.endLine} are outside the file (${lines.length} lines)`
+    if (ev.endLine - ev.startLine + 1 > MAX_SPAN_LINES) {
+      return `${ev.path}: cites ${ev.endLine - ev.startLine + 1} lines; cite at most ${MAX_SPAN_LINES} so the evidence is specific`
+    }
+    return { text: lines.slice(ev.startLine - 1, ev.endLine).join('\n'), label: `${ev.path} lines ${ev.startLine}-${ev.endLine}` }
+  }
+  const issue = ev.number === ctx.issue.number ? ctx.issue : ctx.snapshot.issues.find((i) => i.number === ev.number)
+  if (!issue) return `issue #${ev.number} does not exist`
+  return { text: `${issue.title}\n${issue.body}`, label: `issue #${ev.number}` }
+}
+
+/** Spans written in backticks, e.g. `delayMs`. */
+function codeSpans(text: string): string[] {
+  return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.trim()).filter((s) => s.length > 0)
+}
+
+/** Numbers the claim states as facts. Issue numbers, line numbers and numbers inside code spans are checked elsewhere. */
+function claimedNumbers(text: string): string[] {
+  const prose = text
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/#\d+/g, ' ')
+    .replace(/\blines?\s+\d+(\s*[-–]\s*\d+)?/gi, ' ')
+    .replace(/\S+\.(ts|js|tsx|jsx|md|json|py|rs|go)\b(:\d+(-\d+)?)?/g, ' ')
+  return numbersIn(prose)
+}
+
+function filePaths(text: string): string[] {
+  return [...text.replace(/`/g, ' ').matchAll(/(?:[\w.-]+\/)*[\w-]+\.(?:ts|js|tsx|jsx|md|json|py|rs|go)\b/g)].map((m) => m[0])
+}
+
+function issueRefs(text: string): number[] {
+  return [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))
+}
+
+export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
+  const reasons: string[] = []
+  const cited: Resolved[] = []
+
+  for (const ev of claim.evidence) {
+    const r = resolve(ev, ctx)
+    if (typeof r === 'string') {
+      reasons.push(r)
+      continue
+    }
+    const quote = normalize(ev.quote)
+    if (quote.length < MIN_QUOTE_CHARS) {
+      reasons.push(`quote ${JSON.stringify(ev.quote)} is too short; quote at least ${MIN_QUOTE_CHARS} characters`)
+    } else if (!normalize(r.text).includes(quote)) {
+      reasons.push(`quote ${JSON.stringify(ev.quote.slice(0, 80))} is not in ${r.label}`)
+    }
+    cited.push(r)
+  }
+
+  // Mentions are checked against everything cited, so a claim may span two pieces of evidence.
+  if (cited.length === claim.evidence.length) {
+    const all = normalize(cited.map((c) => c.text).join('\n'))
+    const allNumbers = new Set(numbersIn(cited.map((c) => c.text).join('\n')))
+    for (const span of codeSpans(claim.text)) {
+      if (!all.includes(normalize(span))) reasons.push(`claim mentions \`${span}\`, which is not in the cited text`)
+    }
+    for (const n of claimedNumbers(claim.text)) {
+      if (!allNumbers.has(n)) reasons.push(`claim states the number ${n}, which is not in the cited text`)
+    }
+    const citedPaths = new Set(claim.evidence.flatMap((e) => (e.kind === 'file' ? [e.path] : [])))
+    for (const p of filePaths(claim.text)) {
+      if (![...citedPaths].some((c) => c === p || c.endsWith(`/${p}`))) reasons.push(`claim names ${p} but does not cite it`)
+    }
+    const citedIssues = new Set(claim.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])))
+    for (const n of issueRefs(claim.text)) {
+      if (!citedIssues.has(n) && !all.includes(`#${n}`)) reasons.push(`claim names issue #${n} but does not cite it`)
+    }
+  }
+
+  return { claimId: claim.id, ok: reasons.length === 0, reasons }
+}
+
+export function checkClaims(claims: Claim[], ctx: CheckContext): CheckVerdict[] {
+  const seen = new Set<string>()
+  return claims.map((c) => {
+    const v = checkClaim(c, ctx)
+    if (seen.has(c.id)) return { ...v, ok: false, reasons: [...v.reasons, `claim id ${c.id} is used twice`] }
+    seen.add(c.id)
+    return v
+  })
+}
+
+/**
+ * Checks the draft reply's prose: an issue number or file path it names must be backed by a verified claim it cites.
+ * Returns the reasons it fails; empty when it passes.
+ */
+export function checkReply(reply: string, citedIds: string[], verified: Map<string, Claim>, ctx: CheckContext): string[] {
+  const reasons: string[] = []
+  const markers = [...reply.matchAll(/\[([A-Za-z][A-Za-z0-9_-]*)\]/g)].map((m) => m[1]!)
+  for (const id of markers) {
+    if (!verified.has(id)) reasons.push(`reply cites [${id}], which is not a verified claim`)
+  }
+  const backing = [...new Set([...markers, ...citedIds])].flatMap((id) => {
+    const c = verified.get(id)
+    return c ? [c] : []
+  })
+  const backedIssues = new Set(backing.flatMap((c) => [...issueRefs(c.text), ...c.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : []))]))
+  backedIssues.add(ctx.issue.number)
+  for (const n of issueRefs(reply)) {
+    if (!backedIssues.has(n)) reasons.push(`reply names issue #${n}, but no claim it cites is about #${n}`)
+  }
+  const backedPaths = backing.flatMap((c) => c.evidence.flatMap((e) => (e.kind === 'file' ? [e.path] : [])))
+  for (const p of filePaths(reply)) {
+    if (!backedPaths.some((b) => b === p || b.endsWith(`/${p}`))) reasons.push(`reply names ${p}, but no claim it cites rests on that file`)
+  }
+  return reasons
+}
