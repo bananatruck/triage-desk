@@ -1,0 +1,8 @@
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  base: '/triage-desk/',
+  root: '.',
+  build: { outDir: 'dist', sourcemap: true },
+  test: { include: ['tests/**/*.test.ts'] },
+})
