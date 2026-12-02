@@ -37,6 +37,16 @@ describe('snapshot', () => {
     expect(collectFiles(dir).map((f) => f.path)).toEqual(['a.ts'])
   })
 
+  it('leaves out an excluded file named through another path to the same directory', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'snap-'))
+    writeFileSync(join(dir, 'a.ts'), 'x')
+    writeFileSync(join(dir, 's.json'), '{}')
+    const alias = join(mkdtempSync(join(tmpdir(), 'alias-')), 'link')
+    symlinkSync(dir, alias)
+    expect(collectFiles(alias, [join(dir, 's.json')]).map((f) => f.path)).toEqual(['a.ts'])
+    expect(collectFiles(dir, [join(alias, 's.json')]).map((f) => f.path)).toEqual(['a.ts'])
+  })
+
   it('accepts the issue shape that gh issue list prints', () => {
     const gh = [{ number: 5, title: 'T', body: 'B', state: 'CLOSED', labels: [{ name: 'bug', color: 'red' }] }]
     expect(normalizeIssues(gh)).toEqual([{ number: 5, title: 'T', body: 'B', state: 'closed', labels: ['bug'] }])

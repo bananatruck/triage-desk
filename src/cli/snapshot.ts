@@ -1,7 +1,7 @@
 // Builds a snapshot from a local checkout and an issues file, for example the output of
 // `gh issue list --state all --limit 500 --json number,title,body,state,labels`.
 
-import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { TEXT_FILE_EXTENSIONS } from '../core/text.ts'
 import { MAX_ISSUE_BODY, snapshotSchema, type Issue, type Label, type Snapshot } from '../core/types.ts'
@@ -13,14 +13,22 @@ export const MAX_FILES = 2_000
 
 /** `exclude` lists files never to read, such as the snapshot being written into the same directory. */
 export function collectFiles(root: string, exclude: readonly string[] = []): { path: string; text: string }[] {
-  const skip = new Set(exclude.map((p) => resolve(p)))
+  // Canonical paths, so a file named through a linked directory is still recognised; one not yet written cannot be in the tree.
+  const canonical = (p: string) => {
+    try {
+      return realpathSync(p)
+    } catch {
+      return resolve(p)
+    }
+  }
+  const skip = new Set(exclude.map(canonical))
   const out: { path: string; text: string }[] = []
   const walk = (dir: string) => {
     for (const name of readdirSync(dir).sort()) {
       const full = join(dir, name)
       // lstat, not stat: a symbolic link is skipped, so a file outside the checkout is never read and a link loop cannot recurse.
       const st = lstatSync(full)
-      if (st.isSymbolicLink() || skip.has(resolve(full))) continue
+      if (st.isSymbolicLink() || (skip.size > 0 && st.isFile() && skip.has(canonical(full)))) continue
       if (st.isDirectory()) {
         if (!SKIP_DIRS.has(name)) walk(full)
       } else if (st.isFile() && TEXT_EXTENSIONS.test(name) && st.size <= MAX_FILE_BYTES && !/lock\.(json|yaml)$|\.lock$/.test(name)) {
