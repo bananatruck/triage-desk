@@ -157,6 +157,9 @@ try {
   caption('Duplicate of #27, backed by a quote from #27. The draft reply may cite only verified claims, like [D1] and [F3].')
   await page.locator('.note .dups').scrollIntoViewIfNeeded()
   await shot(6.5, 'duplicates-reply')
+  caption('The reply is checked too: every code name, number and issue in it must come from a claim it cites, so "30 days" cites [F4].')
+  await page.locator('.note blockquote.reply').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await shot(6, 'reply-check')
   caption('What the checker caught: F3 claimed a MAX_DELAY cap. The quote is not in lines 13 to 17, and MAX_DELAY is not there either.')
   await page.locator('.note details.rejected').scrollIntoViewIfNeeded()
   await shot(7, 'checker-caught')
@@ -191,8 +194,11 @@ try {
   caption('Schema: "backoff" is not one of the repository\'s labels.')
   await shot(4.5)
   await selectEvent('draft: reply fails')
-  caption('Reply checker: the reply names src/queue.ts, but no claim it cites rests on that file. The fixed reply passes.')
+  caption('Reply checker: the reply names src/queue.ts, but no claim it cites rests on that file. It goes back to the model.')
   await shot(6, 'trace-reply-check')
+  await selectEvent('draft: reply passes')
+  caption('The rewritten reply names only what its cited claims back, and passes. A reply that still failed would be marked "Do not post as is".')
+  await shot(6)
 
   // The command line, captured from a real run of the same pipeline.
   const cli = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'src', 'cli', 'main.ts'), 'run', '--issue', '41'], { encoding: 'utf8' })
