@@ -45,6 +45,13 @@ async function scenario(page: Page, url: string, width: number): Promise<void> {
   await page.keyboard.press('Escape')
   check((await page.locator('dialog.evidence[open]').count()) === 0, `${width}px: Escape closes the evidence dialog`)
 
+  // The file inputs are visually hidden behind their labels; a keyboard user must still see where focus is.
+  for (const id of ['load-run', 'load-snapshot']) {
+    await page.locator(`#${id}`).focus()
+    const outline = await page.locator(`label[for="${id}"]`).evaluate((el) => getComputedStyle(el).outlineStyle)
+    check(outline === 'solid', `${width}px: focusing #${id} outlines its label`)
+  }
+
   // Step the trace.
   const before = await page.locator('.position').innerText()
   await page.locator('.trace-controls button', { hasText: 'Previous' }).click()
