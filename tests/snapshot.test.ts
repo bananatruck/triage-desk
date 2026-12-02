@@ -42,6 +42,8 @@ describe('snapshot', () => {
     expect(normalizeIssues(gh)).toEqual([{ number: 5, title: 'T', body: 'B', state: 'closed', labels: ['bug'] }])
     expect(() => normalizeIssues({})).toThrow('JSON array')
     expect(() => normalizeIssues([{ title: 'no number' }])).toThrow('issue 0')
+    expect(() => normalizeIssues([{ number: 1, title: 't' }, null])).toThrow('issue 1: expected an object, got null')
+    expect(() => normalizeIssues(['#3'])).toThrow('issue 0: expected an object, got string')
   })
 
   it('keeps an issue whose body is longer than the snapshot allows, cutting the body and saying so', () => {

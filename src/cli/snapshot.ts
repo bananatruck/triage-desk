@@ -43,7 +43,11 @@ export function fitBody(body: string): string {
 /** Accepts our own issue shape and the shape `gh issue list --json` prints (uppercase state, label objects). */
 export function normalizeIssues(raw: unknown): Issue[] {
   if (!Array.isArray(raw)) throw new Error('the issues file must hold a JSON array')
-  return raw.map((r: Record<string, unknown>, i) => {
+  return raw.map((entry: unknown, i) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new Error(`issue ${i}: expected an object, got ${entry === null ? 'null' : Array.isArray(entry) ? 'array' : typeof entry}`)
+    }
+    const r = entry as Record<string, unknown>
     const labels = Array.isArray(r.labels) ? r.labels.map((l) => (typeof l === 'string' ? l : String((l as { name?: unknown }).name ?? ''))) : []
     const state = String(r.state ?? 'open').toLowerCase()
     if (typeof r.number !== 'number' || typeof r.title !== 'string') throw new Error(`issue ${i}: needs a number and a title`)
