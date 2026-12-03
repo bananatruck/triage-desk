@@ -86,7 +86,8 @@ function claimedNumbers(text: string): string[] {
     .replace(/`[^`]*`/g, ' ')
     .replace(/#\d+/g, ' ')
     .replace(new RegExp(`\\blines?\\s+\\d+(?:${RANGE_SEP}\\d+)?`, 'gi'), ' ')
-    .replace(new RegExp(`\\S+\\.(?:${EXTENSIONS})\\b(:\\d+(-\\d+)?)?`, 'gi'), ' ')
+    // Only the path as filePaths reads it, and its line suffix: a number written straight before it stays checked.
+    .replace(new RegExp(`${PATH_SOURCE}(?::\\d+(?:-\\d+)?)?`, 'gi'), ' ')
   return signedNumbers(prose)
 }
 

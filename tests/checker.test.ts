@@ -83,6 +83,14 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('The IDs and URLs reach setTimeout.', ev), ctx).ok).toBe(true)
   })
 
+  it('checks a number written straight before a file path, removing only the path itself', () => {
+    expect(checkClaim(claim('Wait 60000ms(src/a.ts).', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).reasons).toEqual([
+      'claim states the number 60000, which is not in the cited text',
+    ])
+    // A path and its line suffix carry no stated numbers of their own.
+    expect(checkClaim(claim('See src/a.ts:2-3.', fileEv(2, 3, 'return setTimeout(run, delayMs)')), ctx).ok).toBe(true)
+  })
+
   it('matches code names as whole identifiers, so a prefix of a longer name in the cited text does not pass', () => {
     const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
     expect(checkClaim(claim('go uses `delay` to wait.', ev), ctx).reasons).toEqual(['claim mentions `delay`, which is not in the cited text'])
@@ -202,6 +210,10 @@ describe('checkReply', () => {
 
   it('holds a reply to acronym-led PascalCase names', () => {
     expect(checkReply('It constructs URLSearchParams [F1].', ['F1'], verified, ctx)).not.toEqual([])
+  })
+
+  it('holds a reply to a number written straight before a path', () => {
+    expect(checkReply('Wait 60000ms(src/a.ts) [F1].', ['F1'], verified, ctx)).not.toEqual([])
   })
 
   it('passes a reply that names only what its cited claims back', () => {
