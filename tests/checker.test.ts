@@ -75,6 +75,14 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('Timers go through setTimeout.', ev), ctx).ok).toBe(true)
   })
 
+  it('also checks PascalCase names that start with an acronym, but not plural acronyms in prose', () => {
+    const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
+    expect(checkClaim(claim('It constructs URLSearchParams.', ev), ctx).reasons).toEqual([
+      'claim mentions URLSearchParams, which is not in the cited text',
+    ])
+    expect(checkClaim(claim('The IDs and URLs reach setTimeout.', ev), ctx).ok).toBe(true)
+  })
+
   it('matches code names as whole identifiers, so a prefix of a longer name in the cited text does not pass', () => {
     const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
     expect(checkClaim(claim('go uses `delay` to wait.', ev), ctx).reasons).toEqual(['claim mentions `delay`, which is not in the cited text'])
@@ -191,6 +199,10 @@ describe('checkReply', () => {
     ['F1', f1],
     ['D1', d1],
   ])
+
+  it('holds a reply to acronym-led PascalCase names', () => {
+    expect(checkReply('It constructs URLSearchParams [F1].', ['F1'], verified, ctx)).not.toEqual([])
+  })
 
   it('passes a reply that names only what its cited claims back', () => {
     expect(checkReply('Same as #1 [D1]; see src/a.ts [F1]. Thanks for #9.', ['F1', 'D1'], verified, ctx)).toEqual([])
