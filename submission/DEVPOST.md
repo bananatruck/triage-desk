@@ -48,7 +48,7 @@ The same pipeline runs from the command line, and a `snapshot` command builds a 
 - **Retrieval.** BM25 over overlapping 24-line windows of every file and over earlier issues, with identifiers split on camelCase and snake_case.
 - **Prompt injection.** Issue text and tool results are fenced as data.
   A model steered by a hostile issue still cannot cite a quote, file, line, identifier, number or issue that is not there; it can still draw a wrong conclusion from a correct quote, which the checker does not catch.
-- **Tests.** 145 Vitest tests in 14 files cover the validator, retrieval, every tool, every checker rule, retries with a fake clock, the rate gate, the step runner, all three scripted samples end to end, a live run against a fake endpoint (including a check that the key never appears in the trace or note), the note, saved runs, the command line and the static server used by the smoke test.
+- **Tests.** 154 Vitest tests in 14 files cover the validator, retrieval, every tool, every checker rule, retries with a fake clock, the rate gate, the step runner, all three scripted samples end to end, a live run against a fake endpoint (including a check that the key never appears in the trace or note), the note, saved runs, the command line and the static server used by the smoke test.
   A browser smoke test drives the production build in Chromium at 1440 and 390 pixels wide (40 checks, keyboard-only run, evidence dialog and focus return, the status announcement of a rejected claim, live mode against a fake endpoint, loading a snapshot).
   GitHub Actions runs lint, type-check, tests, build and the smoke test on every push.
 
@@ -61,7 +61,7 @@ Every figure below comes from this repository and can be re-run.
 - **Technical architecture and engineering depth.**
   A pipeline of four model steps with a deterministic checker between each step and the next, a typed schema for every reply and tool argument, retries that honour `Retry-After`, a client-side rate gate, a per-run call budget, a timeout and cancellation.
   The checker, schema validator, BM25 retrieval and retry logic are written here with no runtime dependencies.
-  145 Vitest tests in 14 files and a 40-check browser smoke test pass on every push in GitHub Actions.
+  154 Vitest tests in 14 files and a 40-check browser smoke test pass on every push in GitHub Actions.
 - **Innovation and originality.**
   The agent's output is not trusted as text: every claim carries a quote and a location, and a checker that no model call can overrule removes claims whose evidence does not contain what they say.
   The draft reply is held to the same rule: every code name, number, line, file path and issue number in it must come from a claim it cites.
