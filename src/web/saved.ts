@@ -20,6 +20,8 @@ const step = oneOf(STEP_NAMES)
 const strings = arr(str())
 const tokens = optional(obj({ input: num, output: num }))
 const at = { seq: num, t: num }
+/** A failed run's error, as the page draws it: details, when present, become a list. */
+const errorSchema = obj({ name: str(), message: str(), step: optional(step), details: optional(strings) })
 
 /** What each event must hold for the trace list (describe) and the detail view to draw it. */
 const EVENT_SCHEMAS: Record<TraceEvent['type'], Schema<unknown>> = {
@@ -92,7 +94,8 @@ export function parseSavedRun(text: string): SavedRun | string {
     const note = noteSchema.parse(d.result.note, 'note')
     if (!note.ok) return `its note is incomplete: ${note.errors[0]}`
   } else if (d.result.ok === false) {
-    if (typeof (d.result.error as { message?: unknown } | undefined)?.message !== 'string') return 'its error is incomplete'
+    const error = errorSchema.parse(d.result.error, 'error')
+    if (!error.ok) return `its error is incomplete: ${error.errors[0]}`
   } else return 'it does not say whether the run succeeded'
   return data as SavedRun
 }
