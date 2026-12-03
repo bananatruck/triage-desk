@@ -158,6 +158,30 @@ describe('failure handling', () => {
     expect(renderMarkdown(result.note)).toContain('> Do not post as is.')
   })
 
+  it('sends a reply with a number no cited claim backs back to the model, and marks it when the revision keeps it', async () => {
+    const right = { id: 'F1', text: '`go` calls `setTimeout`.', evidence: [{ kind: 'file', path: 'src/a.ts', startLine: 2, endLine: 3, quote: 'setTimeout(run, delayMs)' }] }
+    const fin = (step: 'classify' | 'investigate' | 'duplicates' | 'draft', result: unknown): ScriptEntry => ({ step, reply: JSON.stringify({ action: 'final', result }) })
+    const start = [
+      fin('classify', { kind: 'bug', component: 'timers', summary: 's', searchTerms: ['delay'] }),
+      fin('investigate', { findings: [right] }),
+      fin('duplicates', { verdicts: [{ number: 1, verdict: 'unrelated' }] }),
+      fin('draft', { labels: ['bug'], reply: '`go` caps the delay at 60000 ms [F1].', cites: ['F1'] }),
+    ]
+    const run = (last: string) =>
+      runTriage({ snapshot: tinySnapshot(), issue: NEW_ISSUE, model: new ScriptedModelClient([...start, fin('draft', { labels: ['bug'], reply: last, cites: ['F1'] })]), clock: fakeClock() })
+
+    const fixed = await run('`go` passes the delay to `setTimeout` without a cap [F1].')
+    if (!fixed.ok) throw new Error(fixed.error.message)
+    const feedback = fixed.trace.events.flatMap((e) => (e.type === 'feedback' && e.step === 'draft' ? [e.message] : []))
+    expect(feedback[0]).toContain('reply states the number 60000, which no claim it cites backs')
+    expect(fixed.note.replyProblems).toEqual([])
+
+    const kept = await run('`go` caps the delay at 60000 ms [F1].')
+    if (!kept.ok) throw new Error(kept.error.message)
+    expect(kept.note.replyProblems).toEqual(['reply states the number 60000, which no claim it cites backs'])
+    expect(renderMarkdown(kept.note)).toContain('> Do not post as is.')
+  })
+
   it('accepts a revision that drops every finding the checker rejected, as the feedback allows', async () => {
     const fin = (step: 'classify' | 'investigate' | 'draft', result: unknown): ScriptEntry => ({ step, reply: JSON.stringify({ action: 'final', result }) })
     const short = { id: 'F1', text: 'The readme title is tiny.', evidence: [{ kind: 'file', path: 'README.md', startLine: 1, endLine: 1, quote: '# tiny' }] }

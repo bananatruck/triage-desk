@@ -33,11 +33,20 @@ function objectsIn(source: string): { values: unknown[]; error: string | undefin
   if (start === -1) return { values, error: 'reply contains no JSON object' }
   // A balanced block that is not JSON (prose such as "{placeholders}") is skipped as a whole, never searched
   // inside, so an object nested in something that is not JSON is not picked out of it.
+  const ends = new Map<number, number>()
+  const opensObject = /\{\s*["}]/y
   while (start !== -1) {
-    const end = matchingBrace(source, start)
+    const end = ends.get(start) ?? matchingBrace(source, start, ends)
     if (end === -1) {
-      error ??= 'reply has a JSON object that never closes (unbalanced braces)'
-      break
+      // A brace that opens what looks like an object ({" or {}) and never closes is a cut-off answer: report it.
+      // Any other unclosed brace is prose ("a lone { here") and must not hide an answer after it.
+      opensObject.lastIndex = start
+      if (opensObject.test(source)) {
+        error ??= 'reply has a JSON object that never closes (unbalanced braces)'
+        break
+      }
+      start = source.indexOf('{', start + 1)
+      continue
     }
     try {
       values.push(JSON.parse(source.slice(start, end + 1)) as unknown)
@@ -49,8 +58,14 @@ function objectsIn(source: string): { values: unknown[]; error: string | undefin
   return { values, error }
 }
 
-function matchingBrace(s: string, start: number): number {
-  let depth = 0
+/**
+ * The index of the brace that closes the one at `start`, or -1. One pass also records, in `ends`, the answer for
+ * every other brace it passes outside a string: a scan from that brace would follow the same path, so passing
+ * over thousands of unclosed braces costs one pass, not one per brace. A brace the pass saw inside a string is
+ * not recorded and gets its own scan; scans that agree at one point agree from then on, so few are ever needed.
+ */
+function matchingBrace(s: string, start: number, ends: Map<number, number>): number {
+  const open: number[] = []
   let inString = false
   for (let i = start; i < s.length; i++) {
     const c = s[i]
@@ -58,11 +73,12 @@ function matchingBrace(s: string, start: number): number {
       if (c === '\\') i++
       else if (c === '"') inString = false
     } else if (c === '"') inString = true
-    else if (c === '{') depth++
+    else if (c === '{') open.push(i)
     else if (c === '}') {
-      depth--
-      if (depth === 0) return i
+      ends.set(open.pop()!, i)
+      if (open.length === 0) return i
     }
   }
+  for (const p of open) ends.set(p, -1)
   return -1
 }

@@ -1,6 +1,6 @@
 # Triage Desk - Devpost text
 
-Demo video: https://youtu.be/URWIu4F20_k
+Demo video: https://youtu.be/o_jJnRUlOY4
 
 ## Tagline
 
@@ -30,7 +30,7 @@ Given a new issue and a snapshot of the repository (its files, earlier issues an
    Rejections go back to the model with the exact reasons, once; claims still wrong are dropped and listed.
 4. **Duplicates**: BM25 retrieval picks up to three earlier issues; the model judges each as duplicate, related or unrelated, with a claim quoting that issue, checked the same way.
 5. **Draft**: labels from the repository's own label set, and a first reply that may cite only verified claims.
-   A reply checker rejects any issue number or file path the cited claims do not back.
+   A reply checker rejects any code name, number, line, file path or issue number in the reply that the claims it cites do not back; a reply that still fails after one revision is marked "Do not post as is".
 
 The result is a triage note where every claim has a "checked" badge and opens its evidence: the cited lines with the quote highlighted, or the earlier issue.
 The whole run is a trace (every model call, retry, rate-limit wait, schema rejection, tool call and result, checker verdict) that the app shows live, steps through, replays, and saves as JSON.
@@ -48,12 +48,31 @@ The same pipeline runs from the command line, and a `snapshot` command builds a 
 - **Retrieval.** BM25 over overlapping 24-line windows of every file and over earlier issues, with identifiers split on camelCase and snake_case.
 - **Prompt injection.** Issue text and tool results are fenced as data.
   A model steered by a hostile issue still cannot cite a quote, file, line, identifier, number or issue that is not there; it can still draw a wrong conclusion from a correct quote, which the checker does not catch.
-- **Tests.** 135 Vitest tests in 14 files cover the validator, retrieval, every tool, every checker rule, retries with a fake clock, the rate gate, the step runner, all three scripted samples end to end, a live run against a fake endpoint (including a check that the key never appears in the trace or note), the note, saved runs, the command line and the static server used by the smoke test.
+- **Tests.** 145 Vitest tests in 14 files cover the validator, retrieval, every tool, every checker rule, retries with a fake clock, the rate gate, the step runner, all three scripted samples end to end, a live run against a fake endpoint (including a check that the key never appears in the trace or note), the note, saved runs, the command line and the static server used by the smoke test.
   A browser smoke test drives the production build in Chromium at 1440 and 390 pixels wide (40 checks, keyboard-only run, evidence dialog and focus return, the status announcement of a rejected claim, live mode against a fake endpoint, loading a snapshot).
   GitHub Actions runs lint, type-check, tests, build and the smoke test on every push.
 
-AI coding agents built this project, directed by Kesh, who chose the idea and what ships.
-Tools used: Claude (Opus 5.5 agents, with a Fable 5.2 planner).
+How it was made: Triage Desk was built by AI coding agents directed by the author, all of it inside the Dec 1 to Dec 7 sprint window; the first commit is from 2026-12-01 and no code existed before it.
+
+## Against the judging criteria
+
+Every figure below comes from this repository and can be re-run.
+
+- **Technical architecture and engineering depth.**
+  A pipeline of four model steps with a deterministic checker between each step and the next, a typed schema for every reply and tool argument, retries that honour `Retry-After`, a client-side rate gate, a per-run call budget, a timeout and cancellation.
+  The checker, schema validator, BM25 retrieval and retry logic are written here with no runtime dependencies.
+  145 Vitest tests in 14 files and a 40-check browser smoke test pass on every push in GitHub Actions.
+- **Innovation and originality.**
+  The agent's output is not trusted as text: every claim carries a quote and a location, and a checker that no model call can overrule removes claims whose evidence does not contain what they say.
+  The draft reply is held to the same rule: every code name, number, line, file path and issue number in it must come from a claim it cites.
+  Rejections go back to the model with the exact reasons, and the whole exchange is visible in the trace.
+- **Real-world utility and scalability.**
+  A `snapshot` command builds a snapshot of any local checkout plus `gh issue list` output, which the command line or the web app can triage with the user's own key for any OpenAI-compatible endpoint.
+  Measured once on a 2-core Intel Xeon at 2.30 GHz with Node 22: indexing a synthetic snapshot of 2,000 files of 150 lines (31.2 MB) took 3.8 s, a code search over it 81 ms, and an issue search over 5,000 issues 4 ms.
+  The app never posts anything; a maintainer reads the note and decides.
+- **Execution and demo clarity.**
+  The live site runs the scripted sample with no key in one click, labelled as hand-written replies on every screen.
+  The video shows a real production build: a rate limit waited out, a schema rejection, a checker rejection corrected, and a reply rejected and rewritten.
 
 ## Challenges we ran into
 
@@ -83,10 +102,18 @@ Checking where a claim comes from is cheap, deterministic and catches a lot; che
 
 - The checker proves location, not reasoning.
   A claim that quotes the right line and draws the wrong conclusion in plain words passes.
-- The draft reply is checked for claim markers, issue numbers and file paths only; its prose must be read before posting.
+- The draft reply is checked for what it names (code names, numbers, lines, paths, issue numbers), not for what its plain words say; it must be read before posting.
   The app never posts anything.
 - Live mode is tested only against fake endpoints; it has not been run against a real provider by this project, and prompt quality with real models is unmeasured.
 - Snapshots are held in memory (up to 2,000 text files of up to 200 KB each); retrieval is BM25 only.
+
+## Third-party software
+
+Triage Desk has no runtime dependencies.
+The built site contains this project's code plus the small module loader Vite adds (MIT).
+Development tools, installed from npm and not redistributed: Vite (MIT), Vitest (MIT), TypeScript (Apache-2.0), ESLint and @eslint/js (MIT), typescript-eslint (MIT), globals (MIT), @types/node (MIT) and playwright-core (Apache-2.0).
+No model, dataset or API is bundled; live mode calls the endpoint the user enters, with the user's own key.
+The versions are in the README.
 
 ## Built with
 

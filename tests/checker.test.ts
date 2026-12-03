@@ -41,6 +41,9 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('x', fileEv(1, 1, 'whatever text', 'src/b.ts')), ctx).reasons).toEqual(['src/b.ts does not exist in the snapshot'])
     expect(checkClaim(claim('x', fileEv(3, 9, 'whatever text')), ctx).reasons).toEqual(['src/a.ts: lines 3-9 are outside the file (4 lines)'])
     expect(checkClaim(claim('x', fileEv(3, 2, 'whatever text')), ctx).reasons).toEqual(['src/a.ts: startLine 3 is after endLine 2'])
+    // The checker does not lean on the schema: a line before line 1 is outside the file, and the last line is not read in its place.
+    expect(checkClaim(claim('x', fileEv(0, 4, '}')), ctx).reasons).toEqual(['src/a.ts: lines 0-4 are outside the file (4 lines)'])
+    expect(checkClaim(claim('go returns setTimeout.', fileEv(-1, 4, 'return setTimeout(run, delayMs)')), ctx).ok).toBe(false)
     const long = tinySnapshot({ files: [{ path: 'l.ts', text: 'x\n'.repeat(100) }] })
     expect(checkClaim(claim('x', fileEv(1, 41, 'x x x x x', 'l.ts')), { ...ctx, snapshot: long }).reasons[0]).toMatch(/cites 41 lines; cite at most 40/)
   })
@@ -63,6 +66,15 @@ describe('checkClaim', () => {
     ])
   })
 
+  it('also checks PascalCase names of two or more words written without backticks', () => {
+    const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
+    expect(checkClaim(claim('go throws TimerOverflowError for long delays.', ev), ctx).reasons).toEqual([
+      'claim mentions TimerOverflowError, which is not in the cited text',
+    ])
+    // One capitalised word, such as the first word of a sentence, is prose.
+    expect(checkClaim(claim('Timers go through setTimeout.', ev), ctx).ok).toBe(true)
+  })
+
   it('matches code names as whole identifiers, so a prefix of a longer name in the cited text does not pass', () => {
     const ev = fileEv(2, 3, 'return setTimeout(run, delayMs)')
     expect(checkClaim(claim('go uses `delay` to wait.', ev), ctx).reasons).toEqual(['claim mentions `delay`, which is not in the cited text'])
@@ -82,6 +94,20 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('The limit is 60000 ms.', fileEv(1, 1, 'export const LIMIT = 30_000')), ctx).reasons).toEqual([
       'claim states the number 60000, which is not in the cited text',
     ])
+  })
+
+  it('keeps the sign of a negative number, so -30000 is not backed by 30_000', () => {
+    const ev = fileEv(1, 1, 'export const LIMIT = 30_000')
+    expect(checkClaim(claim('The limit is -30000 ms.', ev), ctx).reasons).toEqual(['claim states the number -30000, which is not in the cited text'])
+    // The minus sign U+2212 is a minus too.
+    expect(checkClaim(claim('The limit is \u221230000 ms.', ev), ctx).reasons).toEqual(['claim states the number -30000, which is not in the cited text'])
+    // Subtraction is not a sign: "n - 1" and "x-1" state 1.
+    const snap = tinySnapshot({ files: [{ path: 'm.ts', text: 'export const last = n - 1\nexport const back = -1\nexport const prev = x-1\n' }] })
+    const at = { ...ctx, snapshot: snap }
+    expect(checkClaim(claim('last is n minus 1.', fileEv(1, 1, 'export const last = n - 1', 'm.ts')), at).ok).toBe(true)
+    expect(checkClaim(claim('last is -1.', fileEv(1, 1, 'export const last = n - 1', 'm.ts')), at).ok).toBe(false)
+    expect(checkClaim(claim('back is -1.', fileEv(2, 2, 'export const back = -1', 'm.ts')), at).ok).toBe(true)
+    expect(checkClaim(claim('prev subtracts 1.', fileEv(3, 3, 'export const prev = x-1', 'm.ts')), at).ok).toBe(true)
   })
 
   it('does not read two numbers in a list such as f(1,2) as the number 12', () => {
@@ -112,6 +138,9 @@ describe('checkClaim', () => {
     expect(checkClaim(claim('Line 3 of src/a.ts calls setTimeout.', ev), ctx).ok).toBe(true)
     expect(checkClaim(claim('src/a.ts:2-3 calls setTimeout.', ev), ctx).ok).toBe(true)
     expect(checkClaim(claim('src/a.ts:3-2 calls setTimeout.', ev), ctx).reasons).toEqual(['claim names src/a.ts:3-2, which is outside the cited lines'])
+    // A range written with "to" or "through" is a range too, not a line and a stray number.
+    expect(checkClaim(claim('Lines 2 to 9 of src/a.ts call setTimeout.', ev), ctx).reasons).toEqual(['claim names lines 2-9 of src/a.ts, which is outside the cited lines'])
+    expect(checkClaim(claim('Lines 2 through 3 call setTimeout.', ev), ctx).ok).toBe(true)
     // A file named after the line ("line 3 of src/b.ts") is held to that file's ranges.
     const two = claim('At line 3 of README.md it calls setTimeout.', ev, { kind: 'file', path: 'README.md', startLine: 1, endLine: 1, quote: '# tiny title' })
     expect(checkClaim(two, ctx).reasons).toContain('claim names line 3 of README.md, which is outside the cited lines')
@@ -168,10 +197,66 @@ describe('checkReply', () => {
   })
 
   it('does not read array indexing inside a code span as a claim marker', () => {
-    expect(checkReply('The loop reads `list[idx]` past the end [F1].', ['F1'], verified, ctx)).toEqual([])
+    // [idx] is not read as a marker; the span itself is still a code name the cited claims must back.
+    expect(checkReply('The loop reads `list[idx]` past the end [F1].', ['F1'], verified, ctx)).toEqual(['reply mentions `list[idx]`, which no claim it cites backs'])
     // The same rule as the page: ``[F1]`` holds a code span with [F1] in it, so it is code there too, not a marker.
-    expect(checkReply('See ``[F7]``.', [], verified, ctx)).toEqual([])
+    expect(checkReply('See ``[F7]``.', [], verified, ctx)).toEqual(['reply mentions `[F7]`, which no claim it cites backs'])
+    // A path or issue number in backticks is held to the path and issue rules, not read as a code name.
+    expect(checkReply('See `src/a.ts` and `#1` [F1][D1].', [], verified, ctx)).toEqual([])
     expect(replyParts('See ``[F1]``.', new Set(['F1'])).some((p) => p.kind === 'marker')).toBe(false)
+  })
+
+  it('backs a code name or number in the reply with a cited claim text or the text that claim cites', () => {
+    // `run` is not in F1's text, but it is in the lines F1 cites; 40 is in the issue D1 cites.
+    expect(checkReply('`go` hands `run` to `setTimeout` [F1], as in #1 with its 40 days [D1].', ['F1', 'D1'], verified, ctx)).toEqual([])
+    // The claim markers and the issue's own number are not numbers the reply states.
+    expect(checkReply('About #9: see [F1].', ['F1'], verified, ctx)).toEqual([])
+    // Nor are the numbers of a Markdown list.
+    expect(checkReply('Two things:\n1. `go` calls `setTimeout` [F1].\n2) It is the same as #1 [D1].', ['F1', 'D1'], verified, ctx)).toEqual([])
+  })
+
+  it('flags a code name, number or line in the reply that no claim it cites backs', () => {
+    expect(checkReply('`go` should use `clearTimeout`, and maxDelay caps it at 2147483647 ms or -1 [F1].', ['F1'], verified, ctx)).toEqual([
+      'reply mentions `clearTimeout`, which no claim it cites backs',
+      'reply mentions maxDelay, which no claim it cites backs',
+      'reply states the number 2147483647, which no claim it cites backs',
+      'reply states the number -1, which no claim it cites backs',
+    ])
+    expect(checkReply('Line 9 of src/a.ts calls `setTimeout` [F1].', ['F1'], verified, ctx)).toEqual([
+      'reply names line 9 of src/a.ts, which is outside the lines its cited claims rest on',
+    ])
+    expect(checkReply('Line 3 of src/a.ts calls `setTimeout` [F1].', ['F1'], verified, ctx)).toEqual([])
+    // A claim the reply does not cite backs nothing: 40 is only in D1's evidence.
+    expect(checkReply('`go` waits 40 days [F1].', ['F1'], verified, ctx)).toEqual(['reply states the number 40, which no claim it cites backs'])
+  })
+
+  it('keeps the file a line reference names when that file is in backticks', () => {
+    // F2 cites line 9 of src/b.ts; line 9 of `src/a.ts` is past the end of that file, and F1 cites only its lines 2-3.
+    const snap = tinySnapshot({ files: [...tinySnapshot().files, { path: 'src/b.ts', text: 'a\nb\nc\nd\ne\nf\ng\nh\nsetTimeout(tick, 5)\n' }] })
+    const f2: Claim = { id: 'F2', text: 'It calls `setTimeout`.', evidence: [fileEv(9, 9, 'setTimeout(tick, 5)', 'src/b.ts')] }
+    const both = new Map([['F1', f1], ['F2', f2]])
+    const c = { ...ctx, snapshot: snap }
+    expect(checkReply('Line 9 of `src/a.ts` calls `setTimeout` [F1][F2].', [], both, c)).toEqual([
+      'reply names line 9 of src/a.ts, which is outside the lines its cited claims rest on',
+    ])
+    expect(checkReply('Line 3 of `src/a.ts` calls `setTimeout` [F1][F2].', [], both, c)).toEqual([])
+    expect(checkReply('See `src/b.ts:9` [F2].', [], both, c)).toEqual([])
+    expect(checkReply('See `src/a.ts:9` [F1][F2].', [], both, c)).toEqual(['reply names src/a.ts:9, which is outside the lines its cited claims rest on'])
+  })
+
+  it('backs a line the cited issue states when the claim cites no file, but not another line or a reversed range', () => {
+    const snap = tinySnapshot({ issues: [{ number: 50, title: 'Crash', state: 'open', labels: [], body: 'It crashes at line 7, then line 8 is skipped.' }] })
+    const c = { ...ctx, snapshot: snap }
+    const r1: Claim = { id: 'R1', text: 'It crashes at line 7.', evidence: [{ kind: 'issue', number: 50, quote: 'crashes at line 7' }] }
+    expect(checkClaim(r1, c).ok).toBe(true)
+    const only = new Map([['R1', r1]])
+    expect(checkReply('It crashes at line 7 [R1].', [], only, c)).toEqual([])
+    expect(checkReply('It crashes at line 9 [R1].', [], only, c)).toEqual(['reply names line 9, which is outside the lines its cited claims rest on'])
+    expect(checkReply('It crashes at lines 8-7 [R1].', [], only, c)).toEqual(['reply names lines 8-7, which is outside the lines its cited claims rest on'])
+    expect(checkClaim({ ...r1, text: 'It crashes at lines 8-7.' }, c).reasons).toEqual(['claim names lines 8-7, which is outside the cited lines'])
+    // A claim that cites a file is held to its file's lines, even when its issue text states the number.
+    const mixed = new Map([['F1', f1], ['R1', r1]])
+    expect(checkReply('See line 7 of src/a.ts [F1][R1].', [], mixed, c)).toEqual(['reply names line 7 of src/a.ts, which is outside the lines its cited claims rest on'])
   })
 
   it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {
