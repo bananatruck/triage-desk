@@ -80,7 +80,7 @@ const loadInput = h('input', { type: 'file', id: 'load-run', accept: 'applicatio
 const snapshotInput = h('input', { type: 'file', id: 'load-snapshot', accept: 'application/json,.json', class: 'visually-hidden' })
 const issueLegend = h('legend', { id: 'issue-legend' })
 
-const noteEl = h('section', { id: 'note', class: 'panel note', 'aria-labelledby': 'note-heading', tabindex: -1 })
+const noteEl = h('section', { id: 'note', class: 'note sheet', 'aria-labelledby': 'note-heading', tabindex: -1 })
 const traceList = h('ol', { class: 'trace-list', 'aria-label': 'Trace events' })
 // Not a live region: it is redrawn on every event of a run. The status line announces what matters.
 const traceDetail = h('div', { class: 'trace-detail' })
@@ -106,8 +106,8 @@ append(app, [
     { class: 'grid' },
     h(
       'section',
-      { class: 'panel controls', 'aria-labelledby': 'controls-heading' },
-      h('h2', { id: 'controls-heading' }, '1. Issue and mode'),
+      { class: 'controls', 'aria-labelledby': 'controls-heading' },
+      h('h2', { id: 'controls-heading', class: 'visually-hidden' }, 'Issue and model'),
       h('fieldset', {}, issueLegend, issueList, customFields),
       issuePreview,
       h(
@@ -131,14 +131,18 @@ append(app, [
         '). It stays in this tab; live mode only.',
       ),
     ),
-    noteEl,
     h(
-      'section',
-      { class: 'panel trace', 'aria-labelledby': 'trace-heading' },
-      h('h2', { id: 'trace-heading' }, '3. Run trace'),
-      h('div', { class: 'trace-controls' }, prevButton, nextButton, replayButton, downloadButton, tracePosition),
-      traceList,
-      traceDetail,
+      'div',
+      { class: 'desk' },
+      noteEl,
+      h(
+        'section',
+        { class: 'trace', 'aria-labelledby': 'trace-heading' },
+        h('h2', { id: 'trace-heading' }, 'Run trace'),
+        h('p', { class: 'hint' }, 'Every model call, tool call, retry and checker verdict of the run. Select an event to see its detail.'),
+        h('div', { class: 'trace-controls' }, prevButton, nextButton, replayButton, downloadButton, tracePosition),
+        h('div', { class: 'trace-body' }, traceList, traceDetail),
+      ),
     ),
   ),
   h(
@@ -214,10 +218,16 @@ function updateBanner(): void {
     ? `The repository ${snapshot.name} and its issues are synthetic sample data.`
     : `Repository: your snapshot of ${snapshot.name} (${snapshot.files.length} files, ${snapshot.issues.length} issues).`
   banner.className = state.mode === 'scripted' ? 'banner scripted' : 'banner live'
-  banner.textContent =
+  clear(banner)
+  append(
+    banner,
     state.mode === 'scripted'
-      ? `Scripted sample: the model replies are written by hand and replayed through the real pipeline (retrieval, tools, schema checks, retries and the evidence checker all run for real). No model is called. ${synthetic}`
-      : `Live: replies come from the model you name, using your key. ${synthetic}`
+      ? [
+          h('strong', {}, 'Scripted sample:'),
+          ` the model replies are written by hand and replayed through the real pipeline (retrieval, tools, schema checks, retries and the evidence checker all run for real). No model is called. ${synthetic}`,
+        ]
+      : [h('strong', {}, 'Live:'), ` replies come from the model you name, using your key. ${synthetic}`],
+  )
 }
 
 // ---------- running ----------
@@ -371,7 +381,7 @@ function renderDetail(e: TraceEvent): void {
   } else if (e.type === 'tool.result') traceDetail.append(h('pre', {}, e.text))
   else if (e.type === 'reply.rejected') traceDetail.append(h('ul', {}, e.errors.map((x) => h('li', {}, x))))
   else if (e.type === 'check') {
-    traceDetail.append(claimView(e.claim, e.ok ? 'verified' : 'rejected'))
+    traceDetail.append(claimView(e.claim, e.ok ? 'verified' : 'rejected', e.ok ? [] : e.reasons))
     if (!e.ok) traceDetail.append(h('ul', { class: 'reasons' }, e.reasons.map((r) => h('li', {}, r))))
   } else if (e.type === 'feedback') traceDetail.append(h('pre', {}, e.message))
   else {
@@ -487,27 +497,34 @@ snapshotInput.addEventListener('change', async () => {
 
 function renderNotePlaceholder(text: string): void {
   clear(noteEl)
-  append(noteEl, [h('h2', { id: 'note-heading' }, '2. Triage note'), h('p', { class: 'empty' }, text)])
+  append(noteEl, [h('h2', { id: 'note-heading' }, 'Triage note'), h('p', { class: 'empty' }, text)])
 }
 
 function evidenceButton(ev: Evidence, claim: Claim): HTMLButtonElement {
   return h('button', { type: 'button', class: 'evidence-link', 'aria-label': `Show evidence ${evidenceLabel(ev)} for claim ${claim.id}` }, evidenceLabel(ev))
 }
 
-function claimView(claim: Claim, verdict: 'verified' | 'rejected'): HTMLElement {
-  const buttons = claim.evidence.map((ev) => {
+type Verdict = 'verified' | 'rejected'
+
+/** One claim as a row of the check: the claim, each citation with the quote the checker looked for, and the verdict. */
+function claimView(claim: Claim, verdict: Verdict, reasons: string[] = []): HTMLElement {
+  const refs = claim.evidence.map((ev) => {
     const b = evidenceButton(ev, claim)
-    b.addEventListener('click', () => openEvidence(ev, claim))
-    return b
+    b.addEventListener('click', () => openEvidence(ev, claim, verdict, reasons))
+    return h('li', {}, b, h('q', { class: 'quote' }, ev.quote))
   })
   return h(
     'div',
     { class: `claim ${verdict}`, id: `claim-${claim.id}` },
-    h('span', { class: 'badge' }, verdict === 'verified' ? 'checked' : 'rejected'),
     h('strong', { class: 'cid' }, claim.id),
     h('span', { class: 'ctext' }, ...inlineCode(claim.text)),
-    h('span', { class: 'refs' }, buttons),
+    h('span', { class: 'badge' }, verdict === 'verified' ? 'Checked' : 'Rejected'),
+    h('ul', { class: 'refs', 'aria-label': `Evidence for ${claim.id}` }, refs),
   )
+}
+
+function rejectedList(items: { claim: Claim; reasons: string[] }[]): HTMLElement[] {
+  return items.map((r) => h('div', { class: 'caught' }, claimView(r.claim, 'rejected', r.reasons), h('ul', { class: 'reasons' }, r.reasons.map((x) => h('li', {}, x)))))
 }
 
 function replyView(reply: string, note: TriageNote): HTMLElement {
@@ -530,22 +547,35 @@ function renderNote(note: TriageNote): void {
       status.textContent = 'Copying was blocked by the browser.'
     }
   })
+  const caught = note.sentBack.length + note.rejected.length
   append(noteEl, [
-    h('h2', { id: 'note-heading' }, `2. Triage note for #${note.issue.number}`),
+    h('h2', { id: 'note-heading' }, `Triage note for #${note.issue.number}`),
     note.mode === 'scripted' ? h('p', { class: 'flag scripted' }, 'Scripted sample: these replies were written by hand, not by a model.') : h('p', { class: 'flag live' }, `Live run: ${note.modelLabel}`),
+    h('p', { class: 'summary' }, c.summary),
     h(
       'dl',
       { class: 'facts' },
-      h('dt', {}, 'Kind'),
-      h('dd', {}, c.kind),
-      h('dt', {}, 'Component'),
-      h('dd', {}, c.component),
-      h('dt', {}, 'Labels'),
-      h('dd', {}, note.labels.length > 0 ? note.labels.map((l) => h('span', { class: 'label' }, l)) : 'none'),
+      h('div', {}, h('dt', {}, 'Kind'), h('dd', {}, c.kind)),
+      h('div', {}, h('dt', {}, 'Component'), h('dd', {}, c.component)),
+      h('div', {}, h('dt', {}, 'Labels'), h('dd', {}, note.labels.length > 0 ? note.labels.map((l) => h('span', { class: 'label' }, l)) : 'none')),
     ),
-    h('p', {}, c.summary),
+    h(
+      'p',
+      { class: 'tally' },
+      `${note.findings.length} ${note.findings.length === 1 ? 'finding' : 'findings'} passed the checker. `,
+      caught === 0
+        ? 'Every claim passed on the first try.'
+        : `${note.sentBack.length} ${note.sentBack.length === 1 ? 'claim was' : 'claims were'} rejected and sent back to the model; ${note.rejected.length} dropped.`,
+    ),
     h('h3', {}, 'Findings'),
     note.findings.length > 0 ? h('div', { class: 'claims' }, note.findings.map((f) => claimView(f, 'verified'))) : h('p', { class: 'empty' }, 'No finding survived the checker.'),
+    caught > 0 ? h('h3', {}, 'What the checker caught') : null,
+    note.sentBack.length > 0
+      ? h('details', { class: 'rejected', open: true }, h('summary', {}, `Sent back to the model (${note.sentBack.length})`), rejectedList(note.sentBack))
+      : null,
+    note.rejected.length > 0
+      ? h('details', { class: 'rejected', open: true }, h('summary', {}, `Still wrong after revision, dropped (${note.rejected.length})`), rejectedList(note.rejected))
+      : null,
     h('h3', {}, 'Earlier issues'),
     note.duplicates.length === 0
       ? h('p', { class: 'empty' }, 'None considered.')
@@ -553,33 +583,18 @@ function renderNote(note: TriageNote): void {
           'ul',
           { class: 'dups' },
           note.duplicates.map((d) =>
-            h('li', {}, h('span', { class: `verdict ${d.verdict}` }, d.verdict), ` #${d.number} (${d.state}) ${d.title}`, d.claim ? claimView(d.claim, 'verified') : null),
+            h(
+              'li',
+              {},
+              h('p', { class: 'dup-head' }, h('span', { class: `verdict ${d.verdict}` }, d.verdict), ` #${d.number} (${d.state}) ${d.title}`),
+              d.claim ? claimView(d.claim, 'verified') : null,
+            ),
           ),
         ),
     h('h3', {}, 'Draft first reply'),
     h('p', { class: 'hint' }, 'The reply checker verifies that every code name, number, line, file path and issue number in it comes from a claim it cites. It does not check plain words: read it before posting.'),
     note.replyProblems.length > 0 ? h('div', { class: 'warning', role: 'alert' }, h('strong', {}, 'Do not post as is. '), note.replyProblems.join('; ')) : null,
     replyView(note.reply, note),
-    h('h3', {}, 'What the checker caught'),
-    note.sentBack.length === 0 && note.rejected.length === 0
-      ? h('p', { class: 'empty' }, 'Every claim passed the checker on the first try.')
-      : null,
-    note.sentBack.length > 0
-      ? h(
-          'details',
-          { class: 'rejected', open: true },
-          h('summary', {}, `Sent back to the model (${note.sentBack.length})`),
-          note.sentBack.map((r) => h('div', {}, claimView(r.claim, 'rejected'), h('ul', { class: 'reasons' }, r.reasons.map((x) => h('li', {}, x))))),
-        )
-      : null,
-    note.rejected.length > 0
-      ? h(
-          'details',
-          { class: 'rejected', open: true },
-          h('summary', {}, `Still wrong after revision, dropped (${note.rejected.length})`),
-          note.rejected.map((r) => h('div', {}, claimView(r.claim, 'rejected'), h('ul', { class: 'reasons' }, r.reasons.map((x) => h('li', {}, x))))),
-        )
-      : null,
     h('div', { class: 'actions' }, copy),
   ])
 }
@@ -587,7 +602,7 @@ function renderNote(note: TriageNote): void {
 function renderFailure(result: Extract<RunResult, { ok: false }>): void {
   clear(noteEl)
   append(noteEl, [
-    h('h2', { id: 'note-heading' }, '2. Triage note'),
+    h('h2', { id: 'note-heading' }, 'Triage note'),
     h(
       'div',
       { class: 'warning', role: 'alert' },
@@ -595,18 +610,23 @@ function renderFailure(result: Extract<RunResult, { ok: false }>): void {
       result.error.message,
       result.error.details ? h('ul', {}, result.error.details.map((d) => h('li', {}, d))) : null,
     ),
-    h('p', {}, 'No note was produced. The trace shows every step up to the failure.'),
+    h('p', {}, 'No note was produced. The run trace below shows every step up to the failure.'),
   ])
 }
 
 // ---------- evidence viewer ----------
 
-function openEvidence(ev: Evidence, claim: Claim): void {
+function openEvidence(ev: Evidence, claim: Claim, verdict: Verdict, reasons: string[]): void {
   clear(dialog)
   const close = h('button', { type: 'button', class: 'close' }, 'Close')
   close.addEventListener('click', () => dialog.close())
   const title = h('h2', { id: 'evidence-title' }, `${claim.id}: ${evidenceLabel(ev)}`)
-  const body = h('div', { class: 'evidence-body' })
+  const body = h('div', { class: `evidence-body ${verdict}` })
+  const where = ev.kind === 'file' ? 'these lines' : 'this issue'
+  const ruling =
+    verdict === 'verified'
+      ? h('p', { class: 'ruling verified' }, h('strong', {}, 'Checked.'), ` The checker found the quote in ${where}.`)
+      : h('div', { class: 'ruling rejected' }, h('p', {}, h('strong', {}, 'Rejected by the checker.')), reasons.length > 0 ? h('ul', { class: 'reasons' }, reasons.map((r) => h('li', {}, r))) : null)
   // A saved run from another repository cannot be looked up in this page's snapshot.
   const context = evidenceContext(state.run, state.result, snapshot)
   const cited = context ? citedText(ev, context.snapshot, context.issue) : undefined
@@ -614,16 +634,18 @@ function openEvidence(ev: Evidence, claim: Claim): void {
     body.append(h('p', {}, 'The cited text is not available in this page.'), h('p', {}, 'Quote: ', h('mark', {}, ev.quote)))
   } else if (cited.kind === 'file') {
     const table = h('table', { class: 'code' }, h('caption', { class: 'visually-hidden' }, `${ev.kind === 'file' ? ev.path : ''} with the cited lines highlighted`))
+    // Each cited row carries its position so the stylesheet can fill the rows in order, the one animated moment.
+    let order = 0
+    const citedCount = cited.lines.filter((l) => l.cited).length
     for (const line of cited.lines) {
-      table.append(
-        h('tr', { class: line.cited ? 'cited' : '' }, h('th', { scope: 'row' }, String(line.number)), h('td', {}, line.marked ? markQuote(line.text, line.marked) : line.text || ' ')),
-      )
+      const attrs = line.cited ? { class: 'cited', style: `--i:${order++};--n:${citedCount}` } : {}
+      table.append(h('tr', attrs, h('th', { scope: 'row' }, String(line.number)), h('td', {}, line.marked ? markQuote(line.text, line.marked) : line.text || ' ')))
     }
     body.append(table)
   } else {
     body.append(h('h3', {}, cited.title), h('p', { class: 'issue-body' }, ...markAll(cited.body, ev.quote)))
   }
-  append(dialog, [h('div', { class: 'dialog-head' }, title, close), h('p', { class: 'ctext' }, ...inlineCode(claim.text)), body])
+  append(dialog, [h('div', { class: 'dialog-head' }, title, close), h('p', { class: 'ctext' }, ...inlineCode(claim.text)), ruling, body])
   dialog.showModal()
   dialog.querySelector<HTMLElement>('tr.cited')?.scrollIntoView({ block: 'center' })
 }
