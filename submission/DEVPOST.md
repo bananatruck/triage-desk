@@ -6,6 +6,18 @@ Demo video: https://youtu.be/o_jJnRUlOY4
 
 Issue triage that shows its work: every claim links to its evidence, and a checker drops claims the evidence does not support.
 
+## The story
+
+Say you maintain a small open source library, and forty new issues came in this week.
+A triage bot writes a confident note: the bug is in this function, this duplicates issue 27.
+You cannot tell which parts are true, so you check every line by hand, and the bot saved you nothing.
+Triage Desk does not ask you to trust the note: every claim shows its evidence, and claims that fail are thrown out before you read them.
+Each claim carries a quote and a location, and a deterministic checker that no model call can overrule removes any claim whose cited lines do not contain what it says.
+The draft reply is held to the same rule.
+In the scripted demo, the model claims a `MAX_DELAY` cap that does not exist; the checker rejects it with the reason, and the corrected claim passes.
+The limit: the checker proves where a claim comes from, not that its reasoning is right, and no real model run is shown.
+Next busy evening, you read only claims that already showed their evidence.
+
 ## Try it in one minute
 
 Open https://bananatruck.github.io/triage-desk/ and press **Run triage** with "Scripted sample" and issue #41 selected.
