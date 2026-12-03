@@ -1,6 +1,6 @@
 # Triage Desk - Devpost text
 
-Demo video: https://youtu.be/o_jJnRUlOY4
+Demo video: https://youtu.be/hcLG75bwcnU
 
 ## Tagline
 
@@ -126,6 +126,7 @@ The built site contains this project's code, the small module loader Vite adds (
 Development tools, installed from npm and not redistributed: Vite (MIT), Vitest (MIT), TypeScript (Apache-2.0), ESLint and @eslint/js (MIT), typescript-eslint (MIT), globals (MIT), @types/node (MIT) and playwright-core (Apache-2.0).
 No model, dataset or API is bundled; live mode calls the endpoint the user enters, with the user's own key.
 The versions are in the README.
+The demo video's narration voice is ElevenLabs text-to-speech reading a script written for this project, and its three stills of Maya (a made-up scenario, not a real person) were made with Higgsfield.
 
 ## Built with
 
