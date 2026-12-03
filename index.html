@@ -5,12 +5,155 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="An issue triage agent for open source maintainers that shows its work: every claim links to the lines or issue it rests on, and a checker removes claims its evidence does not support." />
     <title>Triage Desk</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2315202b'/%3E%3Cpath d='M4 8.5l2.5 2.5L12 5' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2300b4ff'/%3E%3Cpath d='M4 8.5l2.5 2.5L12 5' stroke='%23151413' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
   </head>
-  <body>
-    <a class="skip" href="#note">Skip to the triage note</a>
-    <div id="app"></div>
-    <noscript>Triage Desk needs JavaScript to run the pipeline in your browser.</noscript>
-    <script type="module" src="/src/web/main.ts"></script>
+  <body class="landing">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <!-- The brushed texture of the hero panel: blurred sky gradients pushed around by a static noise field. -->
+    <svg class="visually-hidden" aria-hidden="true" focusable="false">
+      <filter id="brush" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.0022 0.045" numOctaves="4" seed="11" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="80" xChannelSelector="R" yChannelSelector="G" result="paint" />
+        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 -2.4 0 1.35" result="streaks" />
+        <feComposite in="streaks" in2="paint" operator="atop" result="lit" />
+        <feBlend in="lit" in2="paint" mode="screen" />
+      </filter>
+    </svg>
+
+    <div class="header-wrap">
+      <header class="site-header">
+        <a class="wordmark" href="./">Triage Desk</a>
+        <nav class="site-nav" aria-label="Sections">
+          <a href="#how">How it works</a>
+          <a href="#example">Example</a>
+          <a href="#limits">Limits</a>
+        </nav>
+        <div class="header-actions">
+          <a class="btn btn-quiet header-quiet" href="https://github.com/bananatruck/triage-desk">Source</a>
+          <a class="btn btn-fill" href="app/" id="open-app">Open the app</a>
+        </div>
+      </header>
+    </div>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-left">
+          <p class="status-pill"><span class="dot" aria-hidden="true"></span>Runs in your browser, no key for the sample</p>
+          <h1 id="hero-title">Read only the claims that showed their evidence</h1>
+        </div>
+        <div class="hero-right">
+          <p>Forty new issues and one evening. Triage Desk drafts the note for an issue, and every claim in it points to the lines or the issue it rests on.</p>
+          <p>A checker that no model can overrule throws out any claim its evidence does not support, before you read it.</p>
+          <a class="btn btn-fill btn-large" href="app/" id="try-sample">Try the sample<svg class="arrow" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
+        </div>
+      </section>
+
+      <section class="paint" aria-label="The app running the scripted sample of issue 41">
+        <div id="walkthrough" class="walkthrough">
+          <noscript><p class="window-foot">The walkthrough runs the app's pipeline in this page and needs JavaScript.</p></noscript>
+        </div>
+      </section>
+
+      <section class="facts-strip" aria-label="Facts you can check">
+        <ul>
+          <li><strong class="fact-big">0</strong><span>runtime dependencies. The checker, the schema validator, search and retries are plain TypeScript.</span></li>
+          <li><strong class="fact-big">1</strong><span>claim rejected in the sample run of issue #41: a <code>MAX_DELAY</code> cap that does not exist.</span></li>
+          <li><strong class="fact-big">160</strong><span>unit tests and 68 browser checks run on every push.</span></li>
+          <li><strong class="fact-big fact-word">Never</strong><span>posts anything. You read the note and decide what to send.</span></li>
+        </ul>
+      </section>
+
+      <section id="how" class="section" aria-labelledby="how-title">
+        <div class="section-head">
+          <h2 id="how-title">How it works</h2>
+          <p>The model does the reading. A deterministic checker stands between each step and the next, and only claims that pass it reach your note.</p>
+        </div>
+        <div class="diagram">
+          <ol class="flow">
+            <li class="flow-step"><span class="flow-n">1</span><strong>Classify</strong><span>Kind, component, a one-sentence summary and what to search for.</span></li>
+            <li class="flow-step"><span class="flow-n">2</span><strong>Investigate</strong><span>The model searches the code and earlier issues with four tools and writes claims, each with a quote and a place.</span></li>
+            <li class="flow-gate"><strong>Checker</strong><span>Is the quote at the cited lines? Is every code name and number in it?</span></li>
+            <li class="flow-step"><span class="flow-n">3</span><strong>Duplicates</strong><span>Up to three earlier issues, each judged with a claim that quotes it.</span></li>
+            <li class="flow-gate"><strong>Checker</strong><span>The same rules for every duplicate claim.</span></li>
+            <li class="flow-step"><span class="flow-n">4</span><strong>Draft</strong><span>Labels from your own label set and a first reply that may cite only checked claims.</span></li>
+            <li class="flow-gate"><strong>Reply checker</strong><span>Every code name, number, line, path and issue in the reply must come from a claim it cites.</span></li>
+            <li class="flow-out"><strong>Your note</strong><span>Checked claims, what was caught, and a draft you post yourself.</span></li>
+          </ol>
+          <p class="flow-loop"><span class="loop-mark" aria-hidden="true"></span>A rejected claim goes back to the model once, with the exact reasons. If it is still wrong, it is dropped and listed.</p>
+        </div>
+      </section>
+
+      <section id="proof" class="section" aria-labelledby="proof-title">
+        <h2 id="proof-title" class="visually-hidden">What the note shows</h2>
+        <div class="proof">
+          <div class="proof-copy">
+            <h3>Every claim brings its evidence</h3>
+            <p>A claim carries a quote and the place it came from: file lines or an earlier issue. One click opens them with the quote marked, so you can check it yourself.</p>
+          </div>
+          <figure class="proof-piece" id="proof-evidence"></figure>
+        </div>
+        <div class="proof proof-flip">
+          <div class="proof-copy">
+            <h3>A wrong claim goes back with the reason</h3>
+            <p>In the sample, the model reply claims a cap that is not in the code. The checker rejected it, said why, and the corrected claim passed.</p>
+          </div>
+          <figure class="proof-piece" id="proof-caught"></figure>
+        </div>
+        <div class="proof">
+          <div class="proof-copy">
+            <h3>The reply is held to the same rule</h3>
+            <p>The draft reply may name only what the claims it cites can back. Its plain words are not checked, so you still read it before posting.</p>
+          </div>
+          <figure class="proof-piece" id="proof-reply"></figure>
+        </div>
+      </section>
+
+      <section id="example" class="section" aria-labelledby="example-title">
+        <div class="section-head">
+          <p class="scenario-tag">A scenario</p>
+          <h2 id="example-title">One evening, forty new issues</h2>
+          <p>A maintainer of a small open source library sits down after work. This is how one issue goes, using the sample repository.</p>
+        </div>
+        <ol class="story">
+          <li><strong>Issue #41 comes in.</strong> "Job scheduled for next month runs right away." She picks it and runs triage.</li>
+          <li><strong>The note says it duplicates #27.</strong> The claim quotes #27, and one click shows her the quote in that issue.</li>
+          <li><strong>She never reads the invented cap.</strong> The model claimed <code>schedule</code> clamps delays to <code>MAX_DELAY</code>. The checker found no such line in <code>src/scheduler.ts</code> and sent it back.</li>
+          <li><strong>She reads the draft reply, edits it, and posts it herself.</strong> Then on to the next issue.</li>
+        </ol>
+        <p class="scenario-note">A scenario, not a user report. The repository ferryq and issue #41 are synthetic sample data, and the model replies in the sample are written by hand.</p>
+      </section>
+
+      <section id="limits" class="section" aria-labelledby="limits-title">
+        <div class="section-head">
+          <h2 id="limits-title">What it does not do</h2>
+          <p>Said plainly, so you know what "checked" means.</p>
+        </div>
+        <ul class="limits">
+          <li><strong>It proves where a claim comes from, not that its reasoning is right.</strong> A claim that quotes the right line and draws the wrong conclusion passes. The note says "checked", not "true".</li>
+          <li><strong>It never posts.</strong> The reply is checked for the names and numbers it uses, not for what its plain words say. You read it and decide.</li>
+          <li><strong>No real model run is shown here.</strong> The sample replays replies written by hand. Live mode with your own key is tested against fake endpoints only.</li>
+          <li><strong>Small repositories.</strong> A snapshot is held in memory, up to 2,000 text files, and search is keyword based, so it misses synonyms.</li>
+        </ul>
+      </section>
+
+      <section class="band" aria-labelledby="band-title">
+        <p id="band-title" class="band-line">Next busy evening, read only claims that already showed their evidence</p>
+        <a class="btn band-btn" href="app/">Open the app<svg class="arrow" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span class="wordmark">Triage Desk</span>
+      <ul>
+        <li><a href="https://github.com/bananatruck/triage-desk">Source code</a></li>
+        <li><a href="https://github.com/bananatruck/triage-desk#how-it-works">How it works</a></li>
+        <li><a href="https://github.com/bananatruck/triage-desk#status">How it was made</a></li>
+        <li><a href="https://github.com/bananatruck/triage-desk/blob/main/LICENSE">MIT licence</a></li>
+        <li><a href="https://github.com/bananatruck/triage-desk#third-party-software">Third-party notices</a></li>
+      </ul>
+    </footer>
+
+    <script type="module" src="/src/web/landing.ts"></script>
   </body>
 </html>

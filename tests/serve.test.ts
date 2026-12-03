@@ -1,6 +1,8 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { fileFor } from '../scripts/serve.ts'
+import { fileFor, resolveFile } from '../scripts/serve.ts'
 
 describe('static server path resolution', () => {
   const root = join('/srv', 'dist')
@@ -23,5 +25,23 @@ describe('static server path resolution', () => {
 
   it('refuses a request path that is not valid percent-encoding instead of throwing', () => {
     expect(fileFor(root, '/triage-desk/%E0%A4%A')).toBeUndefined()
+  })
+})
+
+describe('static server file lookup', () => {
+  const root = mkdtempSync(join(tmpdir(), 'serve-'))
+  writeFileSync(join(root, 'index.html'), 'landing')
+  mkdirSync(join(root, 'app'))
+  writeFileSync(join(root, 'app', 'index.html'), 'app')
+
+  it('serves the index.html of a folder, as GitHub Pages does, so /app/ is the app and not the landing page', () => {
+    expect(resolveFile(root, '/triage-desk/')).toBe(join(root, 'index.html'))
+    expect(resolveFile(root, '/triage-desk/app/')).toBe(join(root, 'app', 'index.html'))
+    expect(resolveFile(root, '/triage-desk/app')).toBe(join(root, 'app', 'index.html'))
+  })
+
+  it('falls back to the root index.html for a missing file, and refuses a path outside the base', () => {
+    expect(resolveFile(root, '/triage-desk/nothing-here.js')).toBe(join(root, 'index.html'))
+    expect(resolveFile(root, '/elsewhere/')).toBeUndefined()
   })
 })

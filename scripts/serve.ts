@@ -12,6 +12,8 @@ const TYPES: Record<string, string> = {
   '.map': 'application/json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
 }
 
 export const BASE = '/triage-desk/'
@@ -35,16 +37,29 @@ export function fileFor(root: string, requestPath: string): string | undefined {
   return leaves ? undefined : file
 }
 
+/**
+ * The file to send for a request path: the file itself, the index.html of a folder (as GitHub Pages serves
+ * /app/ from app/index.html), or the root index.html when nothing matches; undefined when fileFor refuses it.
+ */
+export function resolveFile(root: string, requestPath: string): string | undefined {
+  const file = fileFor(root, requestPath)
+  if (file === undefined) return undefined
+  if (existsSync(file) && statSync(file).isDirectory()) {
+    const index = join(file, 'index.html')
+    return existsSync(index) ? index : join(root, 'index.html')
+  }
+  return existsSync(file) ? file : join(root, 'index.html')
+}
+
 export function serveDist(port = 0): Promise<{ server: Server; url: string }> {
   const root = join(import.meta.dirname, '..', 'dist')
   if (!existsSync(join(root, 'index.html'))) throw new Error('dist/index.html is missing; run the build first')
   const server = createServer((req, res) => {
-    let file = fileFor(root, req.url ?? '/')
+    const file = resolveFile(root, req.url ?? '/')
     if (file === undefined) {
       res.writeHead(404).end()
       return
     }
-    if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html')
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
     createReadStream(file).pipe(res)
   })

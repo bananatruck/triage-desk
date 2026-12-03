@@ -1,3 +1,4 @@
+import './tokens.css'
 import './style.css'
 import { HttpModelClient, ScriptedModelClient, type ModelClient } from '../core/model.ts'
 import { runTriage, type RunResult, type TriageNote } from '../core/pipeline.ts'
@@ -5,6 +6,7 @@ import { evidenceLabel, renderMarkdown, replyParts } from '../core/render.ts'
 import { describe, type TraceEvent } from '../core/trace.ts'
 import { snapshotSchema, type Claim, type Evidence, type Issue, type Snapshot } from '../core/types.ts'
 import { SAMPLE_ISSUES, SAMPLE_SNAPSHOT, SCRIPTS } from '../samples/index.ts'
+import { citedTable, claimView, markQuote, type Verdict } from './claim.ts'
 import { append, clear, h, inlineCode } from './dom.ts'
 import { citedText, evidenceContext, parseSavedRun, type RunContext, type SavedRun } from './saved.ts'
 
@@ -97,7 +99,12 @@ append(app, [
   h(
     'header',
     { class: 'top' },
-    h('h1', {}, 'Triage Desk'),
+    h(
+      'div',
+      { class: 'app-bar' },
+      h('h1', {}, h('a', { href: '../', 'aria-label': 'Triage Desk, back to the overview' }, 'Triage Desk')),
+      h('nav', { 'aria-label': 'Site' }, h('a', { href: '../#how' }, 'How it works'), h('a', { href: '../#limits' }, 'Limits'), h('a', { href: 'https://github.com/bananatruck/triage-desk' }, 'Source')),
+    ),
     h('p', { class: 'tagline' }, 'Issue triage that shows its work. Every claim links to the lines or the issue it rests on, and a checker removes any claim its evidence does not support.'),
     banner,
   ),
@@ -381,7 +388,7 @@ function renderDetail(e: TraceEvent): void {
   } else if (e.type === 'tool.result') traceDetail.append(h('pre', {}, e.text))
   else if (e.type === 'reply.rejected') traceDetail.append(h('ul', {}, e.errors.map((x) => h('li', {}, x))))
   else if (e.type === 'check') {
-    traceDetail.append(claimView(e.claim, e.ok ? 'verified' : 'rejected', e.ok ? [] : e.reasons))
+    traceDetail.append(claimRow(e.claim, e.ok ? 'verified' : 'rejected', e.ok ? [] : e.reasons))
     if (!e.ok) traceDetail.append(h('ul', { class: 'reasons' }, e.reasons.map((r) => h('li', {}, r))))
   } else if (e.type === 'feedback') traceDetail.append(h('pre', {}, e.message))
   else {
@@ -500,31 +507,12 @@ function renderNotePlaceholder(text: string): void {
   append(noteEl, [h('h2', { id: 'note-heading' }, 'Triage note'), h('p', { class: 'empty' }, text)])
 }
 
-function evidenceButton(ev: Evidence, claim: Claim): HTMLButtonElement {
-  return h('button', { type: 'button', class: 'evidence-link', 'aria-label': `Show evidence ${evidenceLabel(ev)} for claim ${claim.id}` }, evidenceLabel(ev))
-}
-
-type Verdict = 'verified' | 'rejected'
-
-/** One claim as a row of the check: the claim, each citation with the quote the checker looked for, and the verdict. */
-function claimView(claim: Claim, verdict: Verdict, reasons: string[] = []): HTMLElement {
-  const refs = claim.evidence.map((ev) => {
-    const b = evidenceButton(ev, claim)
-    b.addEventListener('click', () => openEvidence(ev, claim, verdict, reasons))
-    return h('li', {}, b, h('q', { class: 'quote' }, ev.quote))
-  })
-  return h(
-    'div',
-    { class: `claim ${verdict}`, id: `claim-${claim.id}` },
-    h('strong', { class: 'cid' }, claim.id),
-    h('span', { class: 'ctext' }, ...inlineCode(claim.text)),
-    h('span', { class: 'badge' }, verdict === 'verified' ? 'Checked' : 'Rejected'),
-    h('ul', { class: 'refs', 'aria-label': `Evidence for ${claim.id}` }, refs),
-  )
+function claimRow(claim: Claim, verdict: Verdict, reasons: string[] = []): HTMLElement {
+  return claimView(claim, verdict, (ev) => openEvidence(ev, claim, verdict, reasons))
 }
 
 function rejectedList(items: { claim: Claim; reasons: string[] }[]): HTMLElement[] {
-  return items.map((r) => h('div', { class: 'caught' }, claimView(r.claim, 'rejected', r.reasons), h('ul', { class: 'reasons' }, r.reasons.map((x) => h('li', {}, x)))))
+  return items.map((r) => h('div', { class: 'caught' }, claimRow(r.claim, 'rejected', r.reasons), h('ul', { class: 'reasons' }, r.reasons.map((x) => h('li', {}, x)))))
 }
 
 function replyView(reply: string, note: TriageNote): HTMLElement {
@@ -568,7 +556,7 @@ function renderNote(note: TriageNote): void {
         : `${note.sentBack.length} ${note.sentBack.length === 1 ? 'claim was' : 'claims were'} rejected and sent back to the model; ${note.rejected.length} dropped.`,
     ),
     h('h3', {}, 'Findings'),
-    note.findings.length > 0 ? h('div', { class: 'claims' }, note.findings.map((f) => claimView(f, 'verified'))) : h('p', { class: 'empty' }, 'No finding survived the checker.'),
+    note.findings.length > 0 ? h('div', { class: 'claims' }, note.findings.map((f) => claimRow(f, 'verified'))) : h('p', { class: 'empty' }, 'No finding survived the checker.'),
     caught > 0 ? h('h3', {}, 'What the checker caught') : null,
     note.sentBack.length > 0
       ? h('details', { class: 'rejected', open: true }, h('summary', {}, `Sent back to the model (${note.sentBack.length})`), rejectedList(note.sentBack))
@@ -587,7 +575,7 @@ function renderNote(note: TriageNote): void {
               'li',
               {},
               h('p', { class: 'dup-head' }, h('span', { class: `verdict ${d.verdict}` }, d.verdict), ` #${d.number} (${d.state}) ${d.title}`),
-              d.claim ? claimView(d.claim, 'verified') : null,
+              d.claim ? claimRow(d.claim, 'verified') : null,
             ),
           ),
         ),
@@ -633,14 +621,7 @@ function openEvidence(ev: Evidence, claim: Claim, verdict: Verdict, reasons: str
   if (!cited) {
     body.append(h('p', {}, 'The cited text is not available in this page.'), h('p', {}, 'Quote: ', h('mark', {}, ev.quote)))
   } else if (cited.kind === 'file') {
-    const table = h('table', { class: 'code' }, h('caption', { class: 'visually-hidden' }, `${ev.kind === 'file' ? ev.path : ''} with the cited lines highlighted`))
-    // Each cited row carries its position so the stylesheet can fill the rows in order, the one animated moment.
-    let order = 0
-    const citedCount = cited.lines.filter((l) => l.cited).length
-    for (const line of cited.lines) {
-      const attrs = line.cited ? { class: 'cited', style: `--i:${order++};--n:${citedCount}` } : {}
-      table.append(h('tr', attrs, h('th', { scope: 'row' }, String(line.number)), h('td', {}, line.marked ? markQuote(line.text, line.marked) : line.text || ' ')))
-    }
+    const table = citedTable(cited.lines, `${ev.kind === 'file' ? ev.path : ''} with the cited lines highlighted`)
     body.append(table)
   } else {
     body.append(h('h3', {}, cited.title), h('p', { class: 'issue-body' }, ...markAll(cited.body, ev.quote)))
@@ -648,10 +629,6 @@ function openEvidence(ev: Evidence, claim: Claim, verdict: Verdict, reasons: str
   append(dialog, [h('div', { class: 'dialog-head' }, title, close), h('p', { class: 'ctext' }, ...inlineCode(claim.text)), ruling, body])
   dialog.showModal()
   dialog.querySelector<HTMLElement>('tr.cited')?.scrollIntoView({ block: 'center' })
-}
-
-function markQuote(text: string, range: [number, number]): Node[] {
-  return [document.createTextNode(text.slice(0, range[0])), h('mark', {}, text.slice(range[0], range[1])), document.createTextNode(text.slice(range[1]))]
 }
 
 function markAll(text: string, quote: string): Node[] {

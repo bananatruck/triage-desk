@@ -9,7 +9,8 @@ Live site: https://bananatruck.github.io/triage-desk/
 ## Try it in one minute
 
 1. Open the live site.
-   "Scripted sample" is selected and issue #41 is picked.
+   Its landing page already runs the scripted sample of issue #41 in the hero, ending on the note with the rejected `MAX_DELAY` claim; pause it with "Pause the walkthrough".
+   Press **Try the sample** (or open https://bananatruck.github.io/triage-desk/app/ directly): the app opens with "Scripted sample" selected and issue #41 picked.
 2. Press **Run triage** and watch the trace fill in: a rate limit waited out, a reply rejected by the schema, tool calls with their real results, a claim rejected by the checker and corrected.
 3. In the note, click any evidence button (for example `src/scheduler.ts:13-21`) to see the cited lines with the quote highlighted.
 
@@ -69,7 +70,7 @@ src/core/      schema, types, text, retrieval, tools, checker, model, agent (ste
 src/samples/   the scripted replies for the three sample issues
 src/data/      the ferryq snapshot, generated from samples/ferryq by scripts/build-sample.ts (a test fails if it drifts)
 src/cli/       the command line and the snapshot builder
-src/web/       the static web app (no framework)
+src/web/       the static site (no framework): the landing page (landing.ts, walkthrough.ts) and the app (main.ts) at app/
 samples/       the synthetic ferryq repository, its earlier issues and the three new issues
 scripts/       static server, browser smoke test, sample generator, demo recorder
 tests/         Vitest suites
@@ -81,7 +82,7 @@ Needs Node.js 22.18 or later (it runs the TypeScript sources directly) and pnpm.
 
 ```sh
 pnpm install
-pnpm dev                                   # web app at http://localhost:5173/triage-desk/
+pnpm dev                                   # landing page at http://localhost:5173/triage-desk/, the app at .../triage-desk/app/
 node src/cli/main.ts run --issue 41        # the same pipeline on the command line, scripted
 node src/cli/main.ts run --issue 43 --note note.md --trace trace.json
 ```
@@ -114,7 +115,7 @@ Checks, the same as CI:
 pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm smoke
 ```
 
-`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: keyboard-only run of sample #41, the status line announcing the claim the checker rejects, evidence dialog and focus returning to its button, visible focus on the file-loading labels, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
+`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: the landing page (the hero runs sample #41 to the note with the rejected claim, pauses and plays again, every piece of the product on it carries the sample disclosure, Try the sample opens the app with sample #41 selected, and with reduced motion the hero is a still), then in the app a keyboard-only run of sample #41, the status line announcing the claim the checker rejects, evidence dialog and focus returning to its button, visible focus on the file-loading labels, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
 Set `CHROMIUM_PATH` if Chromium is not found.
 
 ## Live mode and your key
@@ -144,10 +145,26 @@ Set `CHROMIUM_PATH` if Chromium is not found.
 - **The sample is synthetic.** `ferryq` and its issues were written for this project.
   Real issue text from public repositories was not used, because issue text is owned by its authors and is not covered by a repository's licence.
 
+## The site
+
+The site's root is a landing page; the app is at `app/`.
+The product in the landing page's hero is not a recording: it is the real pipeline running the scripted sample of issue #41 in the page (`src/web/walkthrough.ts`), drawn with the app's own claim rows, on a loop with a "Pause the walkthrough" control.
+With reduced motion it is a still of the finished note, computed the same way.
+The hero, the proof blocks and the window frame all say that the replies are written by hand and that `ferryq` is synthetic.
+Colours: the accent is sky `#00b4ff`, filled with ink `#151413` (7.9:1); where the accent is text or a focus ring it is `#075c9e` (5.8:1 on the page background), because the sky itself is 2.0:1 there.
+
 ## Third-party software
 
 Triage Desk has no runtime dependencies.
-The built site contains only this project's code plus the small module loader Vite adds (MIT).
+The built site contains only this project's code, the small module loader Vite adds (MIT), and three fonts, self-hosted from their `@fontsource` packages (latin subset, only the weights used): Space Grotesk 500, DM Sans 400 and 600, and JetBrains Mono 400, all under the SIL Open Font License 1.1.
+The build copies each font's licence into `third-party/` beside the site.
+
+| Font package | Version | Licence |
+|---|---|---|
+| @fontsource/space-grotesk | 5.3.0 | OFL-1.1 |
+| @fontsource/dm-sans | 5.3.0 | OFL-1.1 |
+| @fontsource/jetbrains-mono | 5.3.0 | OFL-1.1 |
+
 Development tools, installed from npm and not redistributed:
 
 | Package | Version | Licence | Used for |

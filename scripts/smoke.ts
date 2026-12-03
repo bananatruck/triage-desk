@@ -21,7 +21,8 @@ async function scenario(page: Page, url: string, width: number): Promise<void> {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await page.goto(url)
+  // The app moved one folder down; the landing page links to it.
+  await page.goto(`${url}app/`)
   check((await page.locator('.banner').innerText()).includes('Scripted sample'), `${width}px: the scripted-sample banner is shown`)
 
   // Keyboard only: focus the Run button and press Enter.
@@ -87,7 +88,7 @@ async function liveScenario(page: Page, url: string): Promise<void> {
       body: JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
     })
   })
-  await page.goto(url)
+  await page.goto(`${url}app/`)
   await page.locator('#issue-42').check()
   await page.locator('#mode-live').check()
   await page.locator('#base-url').fill('https://fake-endpoint.test/v1')
@@ -109,6 +110,55 @@ async function liveScenario(page: Page, url: string): Promise<void> {
   check((await page.locator('#issue-33').count()) === 1 && (await page.locator('#issue-41').count()) === 0, 'snapshot: the picker lists its open issues')
 }
 
+
+// The landing page at the site's root: the hero runs the real pipeline on sample #41 and can be paused, the
+// sample is disclosed wherever the product is shown, one click opens the app, and reduced motion shows a still.
+async function landingScenario(page: Page, url: string, width: number): Promise<void> {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.goto(url)
+  check(await page.locator('h1').isVisible(), `${width}px landing: the hero headline renders`)
+  check((await page.locator('#walkthrough .sample-disclosure').innerText()).includes('Scripted sample'), `${width}px landing: the hero product carries the scripted-sample disclosure`)
+  await page.locator('#walkthrough .claim.rejected').first().waitFor({ timeout: 30_000 })
+  check((await page.locator('#walkthrough .claim.rejected').first().innerText()).includes('MAX_DELAY'), `${width}px landing: the walkthrough shows the MAX_DELAY claim rejected by the checker`)
+  await page.locator('#walkthrough[data-state="done"]').waitFor({ timeout: 30_000 })
+  check((await page.locator('#walkthrough .wt-caught').innerText()).includes('MAX_DELAY'), `${width}px landing: the walkthrough ends on the note with the rejected claim visible`)
+  // Pausing holds the loop: nothing new appears in the trace while paused.
+  await page.locator('#walkthrough[data-state="running"]').waitFor({ timeout: 30_000 })
+  const pause = page.getByRole('button', { name: 'Pause the walkthrough' })
+  await pause.focus()
+  await page.keyboard.press('Enter')
+  check((await page.locator('.wt-pause').getAttribute('aria-pressed')) === 'true', `${width}px landing: the pause control is pressed`)
+  const held = await page.locator('.wt-event').count()
+  await page.waitForTimeout(2500)
+  check((await page.locator('.wt-event').count()) === held, `${width}px landing: the walkthrough stays still while paused`)
+  await page.locator('.wt-pause').click()
+  await page.waitForFunction((n) => document.querySelectorAll('.wt-event').length > n, held, { timeout: 10_000 })
+  check(true, `${width}px landing: the walkthrough continues after Play`)
+  const proofs = await page.locator('.proof-piece .sample-disclosure').count()
+  check(proofs === 3, `${width}px landing: every proof block from the product carries the sample disclosure`)
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  check(overflow <= 0, `${width}px landing: no horizontal scrolling`)
+  await page.screenshot({ path: join(outDir, `landing-${width}.png`) })
+  await page.locator('#try-sample').click()
+  await page.locator('#run').waitFor()
+  check(new URL(page.url()).pathname.endsWith('/app/'), `${width}px landing: Try the sample opens the app in one click`)
+  check((await page.locator('#issue-41').isChecked()) && (await page.locator('#mode-scripted').isChecked()), `${width}px landing: the app opens with Scripted sample and issue #41 selected`)
+  check(errors.length === 0, `${width}px landing: no page errors (${errors.join(' | ')})`)
+}
+
+async function reducedMotionScenario(page: Page, url: string): Promise<void> {
+  await page.goto(url)
+  await page.locator('#walkthrough[data-state="done"]').waitFor({ timeout: 10_000 })
+  check((await page.locator('#walkthrough').getAttribute('data-mode')) === 'still', 'reduced motion: the hero shows a still of the finished note')
+  check((await page.locator('.wt-pause').count()) === 0, 'reduced motion: there is no walkthrough to pause')
+  check((await page.locator('#walkthrough .wt-caught').innerText()).includes('MAX_DELAY'), 'reduced motion: the still shows the rejected MAX_DELAY claim')
+  check((await page.locator('#walkthrough .sample-disclosure').innerText()).includes('Scripted sample'), 'reduced motion: the still carries the sample disclosure')
+}
+
 const { server, url } = await serveDist()
 const browser = await chromium.launch({ executablePath: chromiumPath() })
 try {
@@ -116,10 +166,16 @@ try {
     [1440, 900],
     [390, 844],
   ] as const) {
+    const landing = await browser.newPage({ viewport: { width, height } })
+    await landingScenario(landing, url, width)
+    await landing.close()
     const page = await browser.newPage({ viewport: { width, height } })
     await scenario(page, url, width)
     await page.close()
   }
+  const still = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  await reducedMotionScenario(still, url)
+  await still.close()
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   await liveScenario(page, url)
   await page.close()
