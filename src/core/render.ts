@@ -4,7 +4,13 @@ import type { Claim, Evidence } from './types.ts'
 /** Where a piece of evidence lives: a URL when the snapshot has link bases, otherwise a plain location. */
 export function evidenceHref(ev: Evidence, note: Pick<TriageNote, 'snapshot'>): string | undefined {
   if (ev.kind === 'file') {
-    return note.snapshot.blobUrl ? `${note.snapshot.blobUrl.replace(/\/+$/, '')}/${ev.path.split('/').map(encodeURIComponent).join('/')}#L${ev.startLine}-L${ev.endLine}` : undefined
+    if (!note.snapshot.blobUrl) return undefined
+    try {
+      return `${note.snapshot.blobUrl.replace(/\/+$/, '')}/${ev.path.split('/').map(encodeURIComponent).join('/')}#L${ev.startLine}-L${ev.endLine}`
+    } catch {
+      // encodeURIComponent throws URIError on a lone surrogate, which a hand-edited saved run can carry; show the evidence unlinked.
+      return undefined
+    }
   }
   return note.snapshot.issuesUrl ? `${note.snapshot.issuesUrl.replace(/\/+$/, '')}/${ev.number}` : undefined
 }

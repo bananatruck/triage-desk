@@ -45,7 +45,11 @@ export function collectFiles(root: string, exclude: readonly string[] = []): { p
 export function fitBody(body: string): string {
   if (body.length <= MAX_ISSUE_BODY) return body
   const marker = `\n\n[body cut at ${MAX_ISSUE_BODY} characters by the snapshot builder]`
-  return body.slice(0, MAX_ISSUE_BODY - marker.length) + marker
+  let end = MAX_ISSUE_BODY - marker.length
+  // Do not keep the first half of a surrogate pair (an emoji, for example) whose second half falls past the cut.
+  const code = body.charCodeAt(end - 1)
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1
+  return body.slice(0, end) + marker
 }
 
 /** Accepts our own issue shape and the shape `gh issue list --json` prints (uppercase state, label objects). */

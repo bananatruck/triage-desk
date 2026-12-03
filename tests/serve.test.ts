@@ -16,6 +16,11 @@ describe('static server path resolution', () => {
     expect(fileFor(root, '/elsewhere/a.js')).toBeUndefined()
   })
 
+  it('serves a name inside dist that starts with two dots, which is not a parent segment', () => {
+    expect(fileFor(root, '/triage-desk/..assets/a.js')).toBe(join(root, '..assets', 'a.js'))
+    expect(fileFor(root, '/triage-desk/..')).toBeUndefined()
+  })
+
   it('refuses a request path that is not valid percent-encoding instead of throwing', () => {
     expect(fileFor(root, '/triage-desk/%E0%A4%A')).toBeUndefined()
   })

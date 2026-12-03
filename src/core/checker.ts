@@ -54,13 +54,15 @@ function codeSpans(text: string): string[] {
 }
 
 /**
- * Identifiers written without backticks: camelCase (maxDelay), snake_case (retry_limit) and PascalCase of two
- * or more words (TimeoutOverflowWarning). One capitalised word is prose, not a name.
- * limit: a product name written in PascalCase (GitHub) counts as a name and must be in the cited text.
+ * Identifiers written without backticks: camelCase (maxDelay), snake_case (retry_limit), PascalCase of two
+ * or more words (TimeoutOverflowWarning) and PascalCase led by an acronym (URLSearchParams, HTTPError).
+ * One capitalised word is prose, not a name, and so is a plural acronym (IDs, URLs): an acronym counts as the
+ * start of a name only when a word of two or more lower-case letters follows it.
+ * limit: a product name written in PascalCase (GitHub, ESLint) counts as a name and must be in the cited text.
  */
 function bareIdentifiers(text: string): string[] {
   const prose = text.replace(/`[^`]*`/g, ' ')
-  return [...new Set(prose.match(/\b(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+)\b/g) ?? [])]
+  return [...new Set(prose.match(/\b(?:[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*|[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+|[A-Z]{2,}[a-z]{2,}[A-Za-z0-9]*)\b/g) ?? [])]
 }
 
 /**
@@ -84,7 +86,8 @@ function claimedNumbers(text: string): string[] {
     .replace(/`[^`]*`/g, ' ')
     .replace(/#\d+/g, ' ')
     .replace(new RegExp(`\\blines?\\s+\\d+(?:${RANGE_SEP}\\d+)?`, 'gi'), ' ')
-    .replace(new RegExp(`\\S+\\.(?:${EXTENSIONS})\\b(:\\d+(-\\d+)?)?`, 'gi'), ' ')
+    // Only the path as filePaths reads it, and its line suffix: a number written straight before it stays checked.
+    .replace(new RegExp(`${PATH_SOURCE}(?::\\d+(?:-\\d+)?)?`, 'gi'), ' ')
   return signedNumbers(prose)
 }
 

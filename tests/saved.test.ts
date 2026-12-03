@@ -19,7 +19,7 @@ describe('saved runs', () => {
     const ev = { type: 'run.start', seq: 1, t: 0, mode: 'scripted', label: 'l', issue: 1, snapshot: 's', synthetic: true }
     expect(parseSavedRun(JSON.stringify({ version: 1, result: { ok: true, trace: { version: 1, events: [{ ...ev, type: 'hack' }] } } }))).toBe('trace event 1 is not a known event')
     expect(parseSavedRun(JSON.stringify({ version: 1, result: { ok: true, trace: { version: 1, events: [ev] }, note: {} } }))).toBe('its note is incomplete: note.issue: required')
-    expect(parseSavedRun(JSON.stringify({ version: 1, result: { ok: false, trace: { version: 1, events: [ev] }, error: {} } }))).toBe('its error is incomplete')
+    expect(parseSavedRun(JSON.stringify({ version: 1, result: { ok: false, trace: { version: 1, events: [ev] }, error: {} } }))).toBe('its error is incomplete: error.name: required')
   })
 })
 
@@ -53,6 +53,21 @@ describe('saved runs from an older or damaged file', () => {
     const j = rejected.result.trace.events.findIndex((e) => e.type === 'reply.rejected')
     rejected.result.trace.events[j]!.errors = 'bad'
     expect(parseSavedRun(JSON.stringify(rejected))).toBe(`trace event ${j + 1} (reply.rejected) is damaged: errors: expected array, got string`)
+  })
+})
+
+describe('saved failed runs', () => {
+  const ev = { type: 'run.start', seq: 1, t: 0, mode: 'scripted', label: 'l', issue: 1, snapshot: 's', synthetic: true }
+  const failed = (error: unknown) => JSON.stringify({ version: 1, result: { ok: false, trace: { version: 1, events: [ev] }, error } })
+
+  it('refuses a failed run whose error details are not a list of strings, which the page draws as a list', () => {
+    expect(parseSavedRun(failed({ name: 'Error', message: 'failed', details: 'bad' }))).toBe('its error is incomplete: error.details: expected array, got string')
+    expect(parseSavedRun(failed({ name: 'Error', message: 'failed', details: [1] }))).toMatch(/^its error is incomplete: error\.details\[0\]/)
+  })
+
+  it('accepts a failed run with or without details and a step', () => {
+    expect(parseSavedRun(failed({ name: 'Error', message: 'failed' }))).not.toBeTypeOf('string')
+    expect(parseSavedRun(failed({ name: 'StepFailedError', message: 'failed', step: 'classify', details: ['labels: required'] }))).not.toBeTypeOf('string')
   })
 })
 
