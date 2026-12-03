@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { sampleSnapshot } from '../src/cli/sample.ts'
-import { buildSnapshot, collectFiles, normalizeIssues } from '../src/cli/snapshot.ts'
+import { buildSnapshot, collectFiles, fitBody, normalizeIssues } from '../src/cli/snapshot.ts'
 import { MAX_ISSUE_BODY } from '../src/core/types.ts'
 import { SAMPLE_SNAPSHOT } from '../src/samples/index.ts'
 
@@ -66,6 +66,17 @@ describe('snapshot', () => {
     expect(kept.length).toBeLessThanOrEqual(MAX_ISSUE_BODY)
     expect(kept.startsWith('stack trace start\nat frame (x.ts:1:1)')).toBe(true)
     expect(kept.endsWith(`[body cut at ${MAX_ISSUE_BODY} characters by the snapshot builder]`)).toBe(true)
+  })
+
+  it('cuts a long body before a character made of two code units rather than through it', () => {
+    const marker = `\n\n[body cut at ${MAX_ISSUE_BODY} characters by the snapshot builder]`
+    const keep = MAX_ISSUE_BODY - marker.length
+    // The emoji's high surrogate sits at the last kept position, so a plain slice would keep half of it.
+    const cut = fitBody(`${'a'.repeat(keep - 1)}\u{1F600}${'b'.repeat(MAX_ISSUE_BODY)}`)
+    expect(cut).toBe(`${'a'.repeat(keep - 1)}${marker}`)
+    expect(cut).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/)
+    // Plain text is cut exactly where it was before.
+    expect(fitBody('c'.repeat(MAX_ISSUE_BODY + 1))).toBe(`${'c'.repeat(keep)}${marker}`)
   })
 
   it('derives the label set from the issues and validates link bases', () => {
