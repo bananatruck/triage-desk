@@ -2,7 +2,7 @@
 
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-import { extname, isAbsolute, join, relative } from 'node:path'
+import { extname, isAbsolute, join, relative, sep } from 'node:path'
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -30,7 +30,9 @@ export function fileFor(root: string, requestPath: string): string | undefined {
   if (!path.startsWith(BASE)) return undefined
   const file = join(root, path.slice(BASE.length))
   const rel = relative(root, file)
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)) ? file : undefined
+  // Only a leading parent segment leaves root; a name such as ..assets stays inside it.
+  const leaves = rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)
+  return leaves ? undefined : file
 }
 
 export function serveDist(port = 0): Promise<{ server: Server; url: string }> {
