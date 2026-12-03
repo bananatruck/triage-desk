@@ -122,7 +122,7 @@ const page: Page = await browser.newPage({ viewport: { width: PAGE_W, height: PA
 const composer: Page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
 
 try {
-  await page.goto(url)
+  await page.goto(`${url}app/`)
   await page.addStyleTag({ content: '.trace-list{max-height:250px}' })
 
   caption('Triage Desk: an issue triage agent for open source maintainers that shows its work.')
@@ -212,7 +212,7 @@ try {
   caption('...and the note as Markdown, with the scripted label at the top. Live runs read the key from an environment variable.')
   await shot(5.5, 'cli-note')
 
-  await page.goto(url)
+  await page.goto(`${url}app/`)
   await page.locator('#mode-live').check()
   await page.locator('#base-url').scrollIntoViewIfNeeded()
   caption('Live mode: any OpenAI-compatible endpoint with your own key, held in the tab\'s memory and sent only to that endpoint.')
@@ -221,7 +221,7 @@ try {
   await page.locator('footer').scrollIntoViewIfNeeded()
   await shot(6)
   caption('No live model run is shown in this video. Code, tests and the limits are at github.com/bananatruck/triage-desk (MIT).')
-  await page.goto(url)
+  await page.goto(`${url}app/`)
   await shot(6)
 } finally {
   await browser.close()

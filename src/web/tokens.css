@@ -1,0 +1,184 @@
+/* Shared tokens for the landing page and the app: the house neutrals, the sky accent and the three faces.
+   Fonts are self-hosted from @fontsource packages (latin subset, only the weights used); nothing is
+   fetched from a font service. */
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/space-grotesk/files/space-grotesk-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+}
+
+:root {
+  --canvas: #efebe4;
+  --surface: #f7f5f0;
+  --subtle: #e5e0d7;
+  --ink: #151413;
+  --ink-2: #45413c;
+  --ink-3: #625d56;
+  --line: #d9d3c8;
+  --line-strong: #c3bcb0;
+  /* Sky. Filled with on-accent ink (7.9:1); as text or a focus ring the darker accent-ink is used,
+     because the sky itself is 2.0:1 on the canvas. */
+  --accent: #00b4ff;
+  --on-accent: #151413;
+  --accent-ink: #075c9e;
+  --accent-soft: #dcf0fb;
+  --accent-deep: #2c79b8;
+  --positive: #146c35;
+  --positive-tint: #e3f1e8;
+  --positive-mark: #b9dec7;
+  --negative: #b91c1c;
+  --negative-tint: #fbe8e7;
+  --display: 'Space Grotesk', system-ui, sans-serif;
+  --sans: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 16px;
+  --r-4: 24px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0e0d0c;
+    --surface: #171614;
+    --subtle: #211f1c;
+    --ink: #ede9e2;
+    --ink-2: #b8b1a6;
+    --ink-3: #9a9389;
+    --line: #2d2a26;
+    --line-strong: #3e3a35;
+    --accent-ink: #5cc9ff;
+    --accent-soft: #0a2433;
+    --accent-deep: #5cc9ff;
+    --positive: #6fd394;
+    --positive-tint: #12261a;
+    --positive-mark: #1f4a2f;
+    --negative: #ff8f87;
+    --negative-tint: #2e1513;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 16px/1.55 var(--sans);
+}
+
+a {
+  color: var(--accent-ink);
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+.skip:focus {
+  left: 12px;
+  top: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 14px;
+  border-radius: var(--r-2);
+  z-index: 50;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Filled and quiet buttons as links or buttons, shared by both pages. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: 600 1rem/1.2 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-fill {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.btn-fill:hover {
+  background: #33c3ff;
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--ink);
+}
+.btn-quiet:hover {
+  text-decoration: underline;
+}
+.btn .arrow {
+  transition: transform 160ms ease-out;
+}
+.btn:hover .arrow {
+  transform: translateX(3px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn .arrow {
+    transition: none;
+  }
+}
+
+/* Code is shown exactly as written: JetBrains Mono would otherwise draw <= as one sign. */
+code,
+pre,
+table.code,
+.quote,
+.evidence-link,
+.evidence-ref,
+.marker,
+.dialog-head h2 {
+  font-variant-ligatures: none;
+  font-feature-settings: 'calt' 0, 'liga' 0;
+}

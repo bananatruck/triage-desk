@@ -1,0 +1,170 @@
+/* A claim as a row of the check, and cited code with the quote marked: shared by the app and the landing
+   page, so the product in the hero and the product you open look the same. */
+
+code {
+  font-family: var(--mono);
+  font-size: 0.875em;
+  background: var(--subtle);
+  padding: 0 3px;
+  border-radius: var(--r-1);
+}
+
+/* A claim is a row of the check: id, claim, verdict; under it each citation with the quote looked for. */
+.claims {
+  display: grid;
+  border-top: 1px solid var(--subtle);
+}
+.claim {
+  display: grid;
+  grid-template-columns: 2.4em minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: baseline;
+  padding: 14px 0 14px 12px;
+  border-left: 3px solid transparent;
+  font-size: 1.0625rem;
+}
+.claims > .claim {
+  border-bottom: 1px solid var(--subtle);
+}
+.claim.verified {
+  border-left-color: var(--positive);
+}
+.claim.rejected {
+  border-left-color: var(--negative);
+  background: var(--negative-tint);
+}
+.cid {
+  font-variant-numeric: tabular-nums;
+}
+.badge {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  padding-right: 4px;
+}
+.claim.verified .badge {
+  color: var(--positive);
+}
+.claim.rejected .badge {
+  color: var(--negative);
+}
+.refs {
+  grid-column: 2 / 4;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 0.9375rem;
+}
+.refs li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.quote {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.evidence-link,
+.evidence-ref {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  min-height: 32px;
+  padding: 3px 9px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line);
+}
+.evidence-link:hover:not(:disabled) {
+  text-decoration-color: var(--ink);
+}
+@media (max-width: 960px) {
+  .claim {
+    grid-template-columns: 2.2em minmax(0, 1fr);
+    padding-left: 10px;
+  }
+  .claim .badge {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .refs {
+    grid-column: 2;
+  }
+}
+
+details.rejected {
+  margin-top: 4px;
+}
+details.rejected summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.caught + .caught {
+  margin-top: 10px;
+}
+.reasons {
+  margin: 0;
+  padding: 8px 12px 12px 36px;
+  background: var(--negative-tint);
+  border-left: 3px solid var(--negative);
+  color: var(--negative);
+  font-size: 0.9375rem;
+}
+.caught .claim {
+  padding-bottom: 4px;
+}
+
+table.code {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+table.code th {
+  text-align: right;
+  color: var(--ink-2);
+  font-weight: 400;
+  padding: 0 12px 0 4px;
+  user-select: none;
+  width: 3.2em;
+  border-right: 1px solid var(--subtle);
+}
+table.code td {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding-left: 12px;
+}
+.verified tr.cited {
+  background: var(--positive-tint);
+}
+.rejected tr.cited {
+  background: var(--negative-tint);
+}
+tr.cited th {
+  color: var(--ink);
+}
+mark {
+  background: var(--positive-mark);
+  color: inherit;
+  padding: 0 1px;
+  border-radius: 2px;
+}
+.issue-body {
+  white-space: pre-wrap;
+}
+/* The landing page's walkthrough shows a citation as text in the shape of the app's button. */
+.evidence-ref {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  border: 1px solid var(--ink-3);
+  border-radius: var(--r-2);
+  text-decoration: none;
+  color: var(--ink);
+}
