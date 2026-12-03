@@ -39,6 +39,12 @@ describe('render', () => {
     expect(evidenceHref(ev, note)).toBe('https://github.com/o/r/blob/abc/docs/a%23b%3Fc%25d%20e.md#L2-L3')
   })
 
+  it('shows evidence whose path holds a lone surrogate without a link instead of throwing', () => {
+    const note = { snapshot: { name: 'r', synthetic: false, blobUrl: 'https://github.com/o/r/blob/abc' } }
+    const ev = { kind: 'file' as const, path: 'docs/a\uD800.md', startLine: 2, endLine: 3, quote: 'q' }
+    expect(evidenceHref(ev, note)).toBeUndefined()
+  })
+
   it('splits a reply into text, code spans and claim markers, keeping brackets inside a code span as code', () => {
     expect(replyParts('Read `list[F1]` and `go`, see [F1] and [X9].', new Set(['F1']))).toEqual([
       { kind: 'text', text: 'Read ' },
