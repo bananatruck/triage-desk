@@ -6,6 +6,10 @@ Every claim in the resulting triage note links to the file lines or the earlier 
 
 Live site: https://bananatruck.github.io/triage-desk/
 
+![The landing page: the headline "Read only the claims that showed their evidence" above the scripted sample of issue #41, with the run trace on the left and the triage note on the right, where the checker has rejected claim F3 because its quote is not in the cited lines](docs/screenshots/landing-1440.jpg)
+
+The screenshot is the landing page from a local production build, 1440 pixels wide in Chromium with reduced motion on, so the hero shows the walkthrough's finished note.
+
 ## Try it in one minute
 
 1. Open the live site.
