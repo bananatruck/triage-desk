@@ -624,17 +624,12 @@ function openEvidence(ev: Evidence, claim: Claim, verdict: Verdict, reasons: str
     const table = citedTable(cited.lines, `${ev.kind === 'file' ? ev.path : ''} with the cited lines highlighted`)
     body.append(table)
   } else {
-    body.append(h('h3', {}, cited.title), h('p', { class: 'issue-body' }, ...markAll(cited.body, ev.quote)))
+    const marked = (text: string, range: [number, number] | undefined) => (range ? markQuote(text, range) : [document.createTextNode(text)])
+    body.append(h('h3', {}, ...marked(cited.title, cited.titleMarked)), h('p', { class: 'issue-body' }, ...marked(cited.body, cited.bodyMarked)))
   }
   append(dialog, [h('div', { class: 'dialog-head' }, title, close), h('p', { class: 'ctext' }, ...inlineCode(claim.text)), ruling, body])
   dialog.showModal()
   dialog.querySelector<HTMLElement>('tr.cited')?.scrollIntoView({ block: 'center' })
-}
-
-function markAll(text: string, quote: string): Node[] {
-  const i = text.indexOf(quote)
-  if (i === -1) return [document.createTextNode(text)]
-  return markQuote(text, [i, i + quote.length])
 }
 
 dialog.addEventListener('click', (e) => {

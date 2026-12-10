@@ -79,6 +79,25 @@ describe('citedText', () => {
     expect(c.lines.find((l) => l.cited)).toEqual({ number: 21, text: '    }, delayMs)', cited: true, marked: [4, 15] })
   })
 
+  it('marks a quote the checker accepts although its spacing differs from the text, in a file line, an issue body or an issue title', () => {
+    const snap = {
+      ...SAMPLE_SNAPSHOT,
+      files: [{ path: 'a.ts', text: 'const  limit =\t30_000\n' }],
+      issues: [{ number: 5, title: 'Timer fires early', state: 'open' as const, labels: [], body: 'A long delay\nfires at once.' }],
+    }
+    const line = citedText({ kind: 'file', path: 'a.ts', startLine: 1, endLine: 1, quote: 'const limit = 30_000' }, snap)
+    if (line?.kind !== 'file') throw new Error('expected file')
+    expect(line.lines[0]!.marked).toEqual([0, 21])
+    const body = citedText({ kind: 'issue', number: 5, quote: 'long delay fires at' }, snap)
+    if (body?.kind !== 'issue') throw new Error('expected issue')
+    expect(body.body.slice(...body.bodyMarked!)).toBe('long delay\nfires at')
+    expect(body.titleMarked).toBeUndefined()
+    const title = citedText({ kind: 'issue', number: 5, quote: 'Timer fires early' }, snap)
+    if (title?.kind !== 'issue') throw new Error('expected issue')
+    expect(title.title.slice(...title.titleMarked!)).toBe('Timer fires early')
+    expect(title.bodyMarked).toBeUndefined()
+  })
+
   it('finds earlier issues and the issue being triaged, and nothing for unknown places', () => {
     expect(citedText({ kind: 'issue', number: 27, quote: 'q' }, SAMPLE_SNAPSHOT)).toMatchObject({ kind: 'issue', title: '#27 Delayed jobs with very long delays fire immediately' })
     expect(citedText({ kind: 'issue', number: 41, quote: 'q' }, SAMPLE_SNAPSHOT, SAMPLE_ISSUES[0])).toMatchObject({ kind: 'issue' })

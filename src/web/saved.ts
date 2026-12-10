@@ -128,28 +128,48 @@ export interface CitedLine {
   marked?: [number, number]
 }
 
-export type Cited = { kind: 'file'; lines: CitedLine[] } | { kind: 'issue'; title: string; body: string }
+export type Cited =
+  | { kind: 'file'; lines: CitedLine[] }
+  /** The quote's character range in the title or the body, where it is found. */
+  | { kind: 'issue'; title: string; body: string; titleMarked?: [number, number]; bodyMarked?: [number, number] }
 
 export const CONTEXT_LINES = 3
+
+/**
+ * Where `quote` is in `text`, with any run of whitespace in the quote matching any run in the text, as the checker
+ * compares them: a quote that joins two lines with a space, or collapses an indent, is still found.
+ */
+export function findQuote(text: string, quote: string): [number, number] | undefined {
+  const words = quote.trim().split(/\s+/).filter((w) => w !== '')
+  if (words.length === 0) return undefined
+  const m = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')).exec(text)
+  return m ? [m.index, m.index + m[0].length] : undefined
+}
 
 /** The text a piece of evidence points at, with a few lines of context around a file range. */
 export function citedText(ev: Evidence, snapshot: Snapshot, current?: Issue): Cited | undefined {
   if (ev.kind === 'issue') {
     const issue = current?.number === ev.number ? current : snapshot.issues.find((i) => i.number === ev.number)
-    return issue ? { kind: 'issue', title: `#${issue.number} ${issue.title}`, body: issue.body } : undefined
+    if (!issue) return undefined
+    const cited: Cited = { kind: 'issue', title: `#${issue.number} ${issue.title}`, body: issue.body }
+    // The checker reads the title and the body, so a quote from either is marked.
+    const inBody = findQuote(cited.body, ev.quote)
+    const inTitle = inBody ? undefined : findQuote(cited.title, ev.quote)
+    if (inBody) cited.bodyMarked = inBody
+    if (inTitle) cited.titleMarked = inTitle
+    return cited
   }
   const file = snapshot.files.find((f) => f.path === ev.path)
   if (!file) return undefined
   const all = splitLines(file.text)
   const from = Math.max(1, ev.startLine - CONTEXT_LINES)
   const to = Math.min(all.length, ev.endLine + CONTEXT_LINES)
-  const quote = ev.quote.trim()
   const lines: CitedLine[] = []
   for (let n = from; n <= to; n++) {
     const text = all[n - 1] ?? ''
     const cited = n >= ev.startLine && n <= ev.endLine
-    const at = cited && quote ? text.indexOf(quote) : -1
-    lines.push(at >= 0 ? { number: n, text, cited, marked: [at, at + quote.length] } : { number: n, text, cited })
+    const marked = cited ? findQuote(text, ev.quote) : undefined
+    lines.push(marked ? { number: n, text, cited, marked } : { number: n, text, cited })
   }
   return { kind: 'file', lines }
 }
