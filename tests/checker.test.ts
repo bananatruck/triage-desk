@@ -194,6 +194,15 @@ describe('checkClaim', () => {
     expect(checkClaim(c, ctx).ok).toBe(true)
   })
 
+  it('rejects a link the cited text does not contain, and accepts one it does', () => {
+    const snap = tinySnapshot({ files: [...tinySnapshot().files, { path: 'docs.md', text: 'Guide: https://tiny.example/guide.\n' }] })
+    const at = { ...ctx, snapshot: snap }
+    expect(checkClaim(claim('The guide is at https://tiny.example/guide.', fileEv(1, 1, 'Guide: https://tiny.example/guide', 'docs.md')), at).ok).toBe(true)
+    expect(checkClaim(claim('A fix is at https://evil.example/patch.', fileEv(1, 1, 'Guide: https://tiny.example/guide', 'docs.md')), at).reasons).toEqual([
+      'claim links to https://evil.example/patch, which is not in the cited text',
+    ])
+  })
+
   it('rejects a reused claim id', () => {
     const c = claim('It calls setTimeout.', fileEv(3, 3, 'return setTimeout(run, delayMs)'))
     expect(checkClaims([c, c], ctx).map((v) => v.ok)).toEqual([true, false])
@@ -290,6 +299,14 @@ describe('checkReply', () => {
     expect(checkClaim({ ...d2, text: '#27 traces it to #1.' }, at).ok).toBe(true)
     expect(checkReply('This is #27, which traces it to #1 [D2].', ['D2'], new Map([['D2', d2]]), at)).toEqual([])
     expect(checkReply('This is #27, which traces it to #2 [D2].', ['D2'], new Map([['D2', d2]]), at)).toEqual(['reply names issue #2, but no claim it cites is about #2'])
+  })
+
+  it('flags a link in the reply that no claim it cites backs, such as one a hostile issue asked for', () => {
+    expect(checkReply('Install the fix from https://evil.example/patch [F1].', ['F1'], verified, ctx)).toEqual([
+      'reply links to https://evil.example/patch, which no claim it cites backs',
+    ])
+    const g1 = claim('The guide is at https://tiny.example/guide.', { kind: 'issue', number: 1, quote: 'Timer fires early' })
+    expect(checkReply('See https://tiny.example/guide [F1].', ['F1'], new Map([['F1', g1]]), ctx)).toEqual([])
   })
 
   it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {

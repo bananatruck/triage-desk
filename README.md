@@ -34,12 +34,12 @@ A claim passes the checker only if all of this holds for every piece of its evid
 
 - the file exists, the line range is inside it and at most 40 lines long, or the issue exists;
 - the quote (at least 8 characters) appears in the cited lines or issue, after normalising whitespace, quote characters, Unicode composition (NFC) and copied line-number prefixes;
-- every code identifier the claim mentions (in backticks, or a camelCase, snake_case or multi-word PascalCase word such as `TimeoutOverflowWarning`) appears in what it cites as a whole name, not as part of a longer one, and so does every number (with its sign: `-1` is not backed by `1`), every file path and every `#issue` number;
+- every code identifier the claim mentions (in backticks, or a camelCase, snake_case or multi-word PascalCase word such as `TimeoutOverflowWarning`) appears in what it cites as a whole name, not as part of a longer one, and so does every number (with its sign: `-1` is not backed by `1`), every file path, every `#issue` number and every link (`https://...`, as written);
 - every line the claim names (`line 12`, `lines 12-14`, `lines 12 to 14`, `src/a.ts:12`) lies inside a cited range, of that file when it names one; when only an issue is cited, the number must appear in it.
 
 The draft reply is held to the same kind of rule, against the claims it cites (its `[F1]` markers and its `cites` list):
 
-- every code name, number, line, file path and `#issue` number in the reply must appear in a cited claim's text or in the text that claim cites (the lines of its files, the title and body of its issues);
+- every code name, number, line, file path, `#issue` number and link in the reply must appear in a cited claim's text or in the text that claim cites (the lines of its files, the title and body of its issues);
 - exempt: the claim markers themselves, the numbers of a Markdown list (`1.` or `2)` at the start of a line) and the number of the issue being triaged;
 - a claim the reply does not cite backs nothing, even when it passed the checker.
 
@@ -59,7 +59,7 @@ A reply that fails goes back to the model with the reasons, once; if it still fa
 - **Retrieval.** BM25 over overlapping 24-line windows of every file (overlapping hits are joined) and over earlier issues, with identifiers split on camelCase and snake_case.
 - **Prompt injection.** Issue text, the earlier issues the duplicate step judges and tool results are fenced as data (`<issue>`, `<candidate>`, `<tool-result>`) and the prompts say not to follow instructions inside them.
   A closing tag written inside the fenced text (`</issue>`) is broken up, so the text cannot end its own fence.
-  A model steered by a hostile issue still cannot cite a quote, file, line, identifier, number or issue that is not there, because the checker rejects it.
+  A model steered by a hostile issue still cannot cite a quote, file, line, identifier, number, issue or link that is not there, because the checker rejects it.
   It can still pass a claim that quotes the right text and draws a wrong conclusion from it (see Limits).
 - **Trace.** Every step, model call, retry, rate wait, schema rejection, tool call and result, checker verdict and feedback message is an event with a sequence number and time.
   The web app shows it live, steps through it, replays it, and saves the whole run (trace and note) as JSON that it can open again.

@@ -10,7 +10,7 @@ or {"kind": "issue", "number": number, "quote": string}.
 Rules a deterministic checker enforces; a claim that breaks one is rejected:
 - "quote" is copied exactly from the cited lines or issue (at least 8 characters).
 - Cite at most 40 lines per file evidence, and only lines you have seen in a tool result.
-- Every \`code span\`, number, file path and #issue number in "text" must appear in what the claim cites.
+- Every \`code span\`, number, file path, #issue number and link in "text" must appear in what the claim cites.
 Make claims small and specific. A claim you cannot back with a quote does not belong in the answer.`
 
 /**
@@ -88,7 +88,7 @@ Propose labels and draft the first reply to the reporter.
 ${REPLY_RULES}
 Format: {"action": "final", "result": {"labels": [string, ...] (1 to 5, only from the label list; [] when the list is empty), "reply": string, "cites": [claim id, ...]}}
 The reply may state facts only from the verified claims, and must mark each with its id in brackets, like [F1].
-Every code name, number, line, file path and issue number in the reply must appear in a claim you cite or in the text that claim cites; only this issue's own number is exempt.
+Every code name, number, line, file path, issue number and link in the reply must appear in a claim you cite or in the text that claim cites; only this issue's own number is exempt.
 List in "cites" every claim id the reply relies on.`,
     user: `${issueBlock(issue)}\n\nKind: ${input.kind}; component: ${input.component}\n\nVerified claims:\n${claims}\n\nDuplicate check:\n${dups}\n\nLabels:\n${labels}`,
   }

@@ -1,7 +1,7 @@
 // The evidence checker. Deterministic: no model call can change a verdict.
 //
 // A claim passes only if every piece of its evidence resolves and contains its quote, and every
-// code identifier (in backticks, or camelCase and snake_case words), number, file path and issue number
+// code identifier (in backticks, or camelCase and snake_case words), number, file path, issue number and link
 // the claim mentions appears in what it cites.
 // limit: this proves the cited text says what the claim quotes and mentions, not that the claim's
 // reasoning follows from it. A claim that quotes the right line and draws the wrong conclusion in
@@ -143,6 +143,11 @@ function lineBacked(ref: { path?: string; start: number; end: number }, claim: C
   return ranges.some((r) => (ref.path === undefined || r.path === ref.path || r.path.endsWith(`/${ref.path}`)) && ref.start >= r.startLine && ref.end <= r.endLine)
 }
 
+/** Links with a scheme (http or https), without the punctuation that ends the sentence around them. */
+function links(text: string): string[] {
+  return [...text.matchAll(/\bhttps?:\/\/[^\s<>"'`()[\]]+/gi)].map((m) => m[0].replace(/[.,;:!?]+$/, ''))
+}
+
 function issueRefs(text: string): number[] {
   return [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))
 }
@@ -190,6 +195,10 @@ export function checkClaim(claim: Claim, ctx: CheckContext): CheckVerdict {
     for (const ref of lineRefs(claim.text)) {
       if (!lineBacked(ref, claim, allNumbers)) reasons.push(`claim names ${ref.label}, which is outside the cited lines`)
     }
+    // A link must be in the cited text as written, so a hostile issue cannot slip its own link into a checked claim.
+    for (const url of links(claim.text)) {
+      if (!all.includes(url)) reasons.push(`claim links to ${url}, which is not in the cited text`)
+    }
     const citedIssues = new Set([...claim.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])), ...issueRefs(all)])
     for (const n of issueRefs(claim.text)) {
       if (!citedIssues.has(n)) reasons.push(`claim names issue #${n} but does not cite it`)
@@ -213,7 +222,7 @@ export function checkClaims(claims: Claim[], ctx: CheckContext): CheckVerdict[] 
  * Checks the draft reply's prose against the verified claims it cites (its markers and its "cites" list).
  * Everything the reply names must be backed by one of those claims, by the claim's own text or by the text the
  * claim cites: every code name (in backticks, or a camelCase, snake_case or multi-word PascalCase word), every
- * number, every line, every file path and every issue number. Exempt: the claim markers themselves, the numbers
+ * number, every line, every file path, every issue number and every link. Exempt: the claim markers themselves, the numbers
  * of a Markdown list, and the number of the issue being triaged. A claim the reply does not cite backs nothing.
  * Returns the reasons it fails; empty when it passes.
  */
@@ -277,6 +286,9 @@ export function checkReply(reply: string, citedIds: string[], verified: Map<stri
   backedIssues.add(ctx.issue.number)
   for (const n of issueRefs(reply)) {
     if (!backedIssues.has(n)) reasons.push(`reply names issue #${n}, but no claim it cites is about #${n}`)
+  }
+  for (const url of links(reply)) {
+    if (!all.includes(url)) reasons.push(`reply links to ${url}, which no claim it cites backs`)
   }
   const backedPaths = backing.flatMap((c) => c.evidence.flatMap((e) => (e.kind === 'file' ? [e.path] : [])))
   for (const p of filePaths(reply)) {
