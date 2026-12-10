@@ -16,7 +16,7 @@ const USAGE = `Usage:
   triage-desk snapshot --dir <path> --issues <file.json> --name <name> --out <file.json> [--blob-url URL] [--issues-url URL]
 
 run options:
-  --issue <n>            a sample issue number (41, 42, 43), or with --issue-file the issue to triage
+  --issue <n>            a sample issue number (41, 42, 43), or with --snapshot an issue in that snapshot
   --issue-file <file>    JSON {number, title, body, state, labels} for an issue that is not a sample
   --snapshot <file>      a snapshot built with "triage-desk snapshot" (default: the synthetic ferryq sample)
   --live                 call a model; otherwise replay the scripted sample replies
@@ -88,6 +88,10 @@ async function run(argv: string[]): Promise<number> {
     const parsed = issueSchema.parse(readJson(values['issue-file']), 'issue')
     if (!parsed.ok) return fail(`invalid issue file:\n${parsed.errors.join('\n')}`)
     issue = parsed.value
+  } else if (values.issue && values.snapshot) {
+    // A loaded snapshot's own issue, as the web app's picker offers, never the sample issue with the same number.
+    issue = snapshot.issues.find((i) => i.number === Number(values.issue))
+    if (!issue) return fail(`no issue #${values.issue} in ${values.snapshot}`)
   } else if (values.issue) {
     issue = SAMPLE_ISSUES.find((i) => i.number === Number(values.issue))
     if (!issue) return fail(`no sample issue #${values.issue}; samples are ${SAMPLE_ISSUES.map((i) => i.number).join(', ')}`)

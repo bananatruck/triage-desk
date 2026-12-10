@@ -108,6 +108,7 @@ gh issue list --repo "$REPO" --state all --limit 500 --json number,title,body,st
 node src/cli/main.ts snapshot --dir ../your-repo --issues issues.json --name your-repo --out your-repo.json \
   --blob-url "https://github.com/$REPO/blob/$SHA" --issues-url "https://github.com/$REPO/issues"
 node src/cli/main.ts run --snapshot your-repo.json --issue-file new-issue.json --live --model "$MODEL"
+node src/cli/main.ts run --snapshot your-repo.json --issue 123 --live --model "$MODEL"   # an issue already in the snapshot
 ```
 
 Checks, the same as CI:

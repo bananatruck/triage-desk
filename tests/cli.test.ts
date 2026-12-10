@@ -1,5 +1,6 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFile, execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -30,6 +31,50 @@ describe('command line', () => {
     expect(r.stderr).toContain('scripted replies exist only for the sample issues')
     expect(run(['run', '--issue', '7']).stderr).toContain('no sample issue #7')
   })
+
+  it('with --snapshot, triages the issue of that snapshot that --issue names, not the sample issue with the same number', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cli-'))
+    const snapshot = {
+      name: 'mine',
+      description: '',
+      synthetic: false,
+      files: [{ path: 'a.ts', text: 'export const a = 1\n' }],
+      issues: [{ number: 41, title: 'Login button does nothing', body: 'Clicking it has no effect.', state: 'open', labels: [] }],
+      labels: [],
+    }
+    writeFileSync(join(dir, 's.json'), JSON.stringify(snapshot))
+    // A fake endpoint that records the first request and refuses it, so the run stops after one call.
+    const seen: string[] = []
+    const server = createServer((req, res) => {
+      let body = ''
+      req.on('data', (c: Buffer) => (body += c.toString()))
+      req.on('end', () => {
+        seen.push(body)
+        res.writeHead(400).end('stop here')
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as { port: number }).port
+    const live = (issue: string) =>
+      new Promise<{ code: number; stderr: string }>((resolve) => {
+        const args = [cli, 'run', '--snapshot', join(dir, 's.json'), '--issue', issue, '--live', '--model', 'm', '--base-url', `http://127.0.0.1:${port}/v1`, '--quiet']
+        execFile(process.execPath, args, { encoding: 'utf8', env: { ...process.env, TRIAGE_DESK_API_KEY: 'k' }, timeout: 30_000 }, (err, _out, stderr) =>
+          resolve({ code: (err as { code?: number } | null)?.code ?? 0, stderr }),
+        )
+      })
+    try {
+      const r = await live('41')
+      expect(r.stderr).toContain('request refused (HTTP 400)')
+      const request = JSON.parse(seen[0]!) as { messages: { content: string }[] }
+      expect(request.messages[1]!.content).toContain('Title: Login button does nothing')
+      const missing = await live('7')
+      expect(missing.code).toBe(2)
+      expect(missing.stderr).toContain(`no issue #7 in ${join(dir, 's.json')}`)
+      expect(seen).toHaveLength(1)
+    } finally {
+      server.close()
+    }
+  }, 30_000)
 
   it('treats an unknown option or a missing option value as a usage error (exit 2, with the usage text)', () => {
     for (const args of [['run', '--isue', '41'], ['run', '--issue'], ['snapshot', '--dri', 'x']]) {
