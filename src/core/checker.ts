@@ -272,7 +272,8 @@ export function checkReply(reply: string, citedIds: string[], verified: Map<stri
   for (const ref of lineRefs(reply.replace(markerPattern, ' '))) {
     if (!backing.some((c, i) => lineBacked(ref, c, citedNumbers[i]!))) reasons.push(`reply names ${ref.label}, which is outside the lines its cited claims rest on`)
   }
-  const backedIssues = new Set(backing.flatMap((c) => [...issueRefs(c.text), ...c.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : []))]))
+  // As for a claim: an issue a cited claim cites, or names in its text or in the text it cites.
+  const backedIssues = new Set([...issueRefs(backingText), ...backing.flatMap((c) => c.evidence.flatMap((e) => (e.kind === 'issue' ? [e.number] : [])))])
   backedIssues.add(ctx.issue.number)
   for (const n of issueRefs(reply)) {
     if (!backedIssues.has(n)) reasons.push(`reply names issue #${n}, but no claim it cites is about #${n}`)

@@ -283,6 +283,15 @@ describe('checkReply', () => {
     expect(checkReply('See line 7 of src/a.ts [F1][R1].', [], mixed, c)).toEqual(['reply names line 7 of src/a.ts, which is outside the lines its cited claims rest on'])
   })
 
+  it('backs an issue number in the reply with the text a cited claim cites, as the issue numbers in a claim are', () => {
+    const snap = tinySnapshot({ issues: [...tinySnapshot().issues, { number: 27, title: 'Long timers', state: 'open', labels: [], body: 'Same cause as #1: the delay overflows.' }] })
+    const d2: Claim = { id: 'D2', text: '#27 reports the same overflow.', evidence: [{ kind: 'issue', number: 27, quote: 'the delay overflows' }] }
+    const at = { ...ctx, snapshot: snap }
+    expect(checkClaim({ ...d2, text: '#27 traces it to #1.' }, at).ok).toBe(true)
+    expect(checkReply('This is #27, which traces it to #1 [D2].', ['D2'], new Map([['D2', d2]]), at)).toEqual([])
+    expect(checkReply('This is #27, which traces it to #2 [D2].', ['D2'], new Map([['D2', d2]]), at)).toEqual(['reply names issue #2, but no claim it cites is about #2'])
+  })
+
   it('flags unknown markers, unbacked issue numbers and unbacked paths', () => {
     expect(checkReply('See [F7], #2 and README.md [F1].', ['F1'], verified, ctx)).toEqual([
       'reply cites [F7], which is not a verified claim',
