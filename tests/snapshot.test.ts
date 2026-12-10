@@ -26,6 +26,12 @@ describe('snapshot', () => {
     expect(collectFiles(dir).map((f) => f.path)).toEqual(['src/a.ts'])
   })
 
+  it('skips only lockfiles, not a source file whose name merely ends in lock, such as clock.json', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'snap-'))
+    for (const name of ['clock.json', 'unlock.yaml', 'package-lock.json', 'pnpm-lock.yaml', 'npm-shrinkwrap.json']) writeFileSync(join(dir, name), '{}')
+    expect(collectFiles(dir).map((f) => f.path)).toEqual(['clock.json', 'unlock.yaml'])
+  })
+
   it('does not follow symbolic links, so a checkout cannot pull in files from outside it or loop forever', () => {
     const outside = mkdtempSync(join(tmpdir(), 'secret-'))
     writeFileSync(join(outside, 'credentials'), 'token=abc')

@@ -8,6 +8,8 @@ import { MAX_ISSUE_BODY, snapshotSchema, type Issue, type Label, type Snapshot }
 
 const TEXT_EXTENSIONS = new RegExp(`\\.(${TEXT_FILE_EXTENSIONS.join('|')})$`, 'i')
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'target', '.cache', 'vendor', 'coverage'])
+/** Lockfiles a snapshot would otherwise read as text: package-lock.json, pnpm-lock.yaml, npm-shrinkwrap.json, and any *.lock. */
+const LOCKFILE = /-lock\.(?:json|ya?ml)$|^npm-shrinkwrap\.json$|\.lock$/
 export const MAX_FILE_BYTES = 200_000
 export const MAX_FILES = 2_000
 
@@ -31,7 +33,7 @@ export function collectFiles(root: string, exclude: readonly string[] = []): { p
       if (st.isSymbolicLink() || (skip.size > 0 && st.isFile() && skip.has(canonical(full)))) continue
       if (st.isDirectory()) {
         if (!SKIP_DIRS.has(name)) walk(full)
-      } else if (st.isFile() && TEXT_EXTENSIONS.test(name) && st.size <= MAX_FILE_BYTES && !/lock\.(json|yaml)$|\.lock$/.test(name)) {
+      } else if (st.isFile() && TEXT_EXTENSIONS.test(name) && st.size <= MAX_FILE_BYTES && !LOCKFILE.test(name)) {
         if (out.length >= MAX_FILES) throw new Error(`more than ${MAX_FILES} text files under ${root}; point at a smaller directory`)
         out.push({ path: relative(root, full).split(sep).join('/'), text: readFileSync(full, 'utf8') })
       }
