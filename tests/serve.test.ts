@@ -40,8 +40,11 @@ describe('static server file lookup', () => {
     expect(resolveFile(root, '/triage-desk/app')).toBe(join(root, 'app', 'index.html'))
   })
 
-  it('falls back to the root index.html for a missing file, and refuses a path outside the base', () => {
-    expect(resolveFile(root, '/triage-desk/nothing-here.js')).toBe(join(root, 'index.html'))
+  it('finds nothing for a missing file or a folder without index.html, as GitHub Pages answers 404, so the smoke test sees a broken asset link', () => {
+    mkdirSync(join(root, 'empty'))
+    expect(resolveFile(root, '/triage-desk/nothing-here.js')).toBeUndefined()
+    expect(resolveFile(root, '/triage-desk/assets/font.woff2')).toBeUndefined()
+    expect(resolveFile(root, '/triage-desk/empty/')).toBeUndefined()
     expect(resolveFile(root, '/elsewhere/')).toBeUndefined()
   })
 })

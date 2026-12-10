@@ -38,17 +38,16 @@ export function fileFor(root: string, requestPath: string): string | undefined {
 }
 
 /**
- * The file to send for a request path: the file itself, the index.html of a folder (as GitHub Pages serves
- * /app/ from app/index.html), or the root index.html when nothing matches; undefined when fileFor refuses it.
+ * The file to send for a request path: the file itself, or the index.html of a folder (as GitHub Pages serves
+ * /app/ from app/index.html). Undefined, answered with 404 as Pages does, when nothing matches or fileFor refuses
+ * it, so a page that links to a missing asset logs an error the smoke test reports.
  */
 export function resolveFile(root: string, requestPath: string): string | undefined {
   const file = fileFor(root, requestPath)
-  if (file === undefined) return undefined
-  if (existsSync(file) && statSync(file).isDirectory()) {
-    const index = join(file, 'index.html')
-    return existsSync(index) ? index : join(root, 'index.html')
-  }
-  return existsSync(file) ? file : join(root, 'index.html')
+  if (file === undefined || !existsSync(file)) return undefined
+  if (!statSync(file).isDirectory()) return file
+  const index = join(file, 'index.html')
+  return existsSync(index) ? index : undefined
 }
 
 export function serveDist(port = 0): Promise<{ server: Server; url: string }> {
