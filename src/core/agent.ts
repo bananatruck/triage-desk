@@ -3,6 +3,7 @@
 
 import { extractJson } from './json.ts'
 import { BudgetExceededError, RateGate, withRetry, type ChatMessage, type Clock, type ModelClient, type RetryPolicy } from './model.ts'
+import { fence } from './prompts.ts'
 import { literal, obj, str, tagged, type Schema } from './schema.ts'
 import { runTool, type ToolContext } from './tools.ts'
 import type { Recorder } from './trace.ts'
@@ -165,7 +166,7 @@ export class StepSession<T> {
     const left = this.limits.maxToolCalls - this.toolCalls
     this.messages.push({
       role: 'user',
-      content: `<tool-result tool="${tool}">\n${result.text}\n</tool-result>\n\n${left > 0 ? `${left} tool calls left.` : 'No tool calls left; give your final answer now.'}`,
+      content: `${fence('tool-result', ` tool="${tool}"`, result.text)}\n\n${left > 0 ? `${left} tool calls left.` : 'No tool calls left; give your final answer now.'}`,
     })
     return 'continue'
   }

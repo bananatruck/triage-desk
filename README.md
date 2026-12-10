@@ -58,6 +58,7 @@ A reply that fails goes back to the model with the reasons, once; if it still fa
   Cancel works at any point.
 - **Retrieval.** BM25 over overlapping 24-line windows of every file (overlapping hits are joined) and over earlier issues, with identifiers split on camelCase and snake_case.
 - **Prompt injection.** Issue text, the earlier issues the duplicate step judges and tool results are fenced as data (`<issue>`, `<candidate>`, `<tool-result>`) and the prompts say not to follow instructions inside them.
+  A closing tag written inside the fenced text (`</issue>`) is broken up, so the text cannot end its own fence.
   A model steered by a hostile issue still cannot cite a quote, file, line, identifier, number or issue that is not there, because the checker rejects it.
   It can still pass a claim that quotes the right text and draws a wrong conclusion from it (see Limits).
 - **Trace.** Every step, model call, retry, rate wait, schema rejection, tool call and result, checker verdict and feedback message is an event with a sequence number and time.

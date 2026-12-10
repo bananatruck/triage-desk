@@ -13,8 +13,19 @@ Rules a deterministic checker enforces; a claim that breaks one is rejected:
 - Every \`code span\`, number, file path and #issue number in "text" must appear in what the claim cites.
 Make claims small and specific. A claim you cannot back with a quote does not belong in the answer.`
 
+/**
+ * Wraps text written by other people in `<tag attrs>...</tag>`, the fence the prompts call data. A closing tag of
+ * the same name inside the text, however spaced or cased, is broken up (`</issue>` becomes `<\/issue>`), so the
+ * text cannot end its own fence and go on as if it were the prompt.
+ * limit: a quote the model copies from a broken-up tag is not in the source, so the checker rejects it.
+ */
+export function fence(tag: string, attrs: string, text: string): string {
+  const closing = new RegExp(`<\\s*/\\s*(${tag})`, 'gi')
+  return `<${tag}${attrs}>\n${text.replace(closing, '<\\/$1')}\n</${tag}>`
+}
+
 export function issueBlock(issue: Issue): string {
-  return `<issue number="${issue.number}">\nTitle: ${issue.title}\n\n${issue.body}\n</issue>`
+  return fence('issue', ` number="${issue.number}"`, `Title: ${issue.title}\n\n${issue.body}`)
 }
 
 function preamble(snapshot: Snapshot): string {
@@ -51,7 +62,7 @@ ${CLAIM_RULES}`,
 }
 
 export function duplicatesPrompt(snapshot: Snapshot, issue: Issue, candidates: Issue[]): { system: string; user: string } {
-  const list = candidates.map((c) => `<candidate number="${c.number}" state="${c.state}">\nTitle: ${c.title}\n\n${c.body}\n</candidate>`).join('\n')
+  const list = candidates.map((c) => fence('candidate', ` number="${c.number}" state="${c.state}"`, `Title: ${c.title}\n\n${c.body}`)).join('\n')
   return {
     system: `${preamble(snapshot)}
 Decide for each candidate whether the new issue is a duplicate of it (same problem), related to it, or unrelated.
