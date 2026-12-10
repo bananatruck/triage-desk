@@ -1,7 +1,7 @@
 // Builds a snapshot from a local checkout and an issues file, for example the output of
 // `gh issue list --state all --limit 500 --json number,title,body,state,labels`.
 
-import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { TEXT_FILE_EXTENSIONS } from '../core/text.ts'
 import { MAX_ISSUE_BODY, snapshotSchema, type Issue, type Label, type Snapshot } from '../core/types.ts'
@@ -10,6 +10,22 @@ const TEXT_EXTENSIONS = new RegExp(`\\.(${TEXT_FILE_EXTENSIONS.join('|')})$`, 'i
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'target', '.cache', 'vendor', 'coverage'])
 /** Lockfiles a snapshot would otherwise read as text: package-lock.json, pnpm-lock.yaml, npm-shrinkwrap.json, and any *.lock. */
 const LOCKFILE = /-lock\.(?:json|ya?ml)$|^npm-shrinkwrap\.json$|\.lock$/
+/** The first line of a CACHEDIR.TAG file, from the Cache Directory Tagging Specification (bford.info/cachedir). */
+const CACHEDIR_SIGNATURE = 'Signature: 8a477f597d28d172789f06886806bc55'
+
+/**
+ * A folder made by tools rather than written by people, whatever its name: a Python virtual environment (it holds
+ * pyvenv.cfg) or a cache tagged with CACHEDIR.TAG, such as .pytest_cache or .mypy_cache. Read by marker, not by
+ * name, so a source folder that happens to be called venv is kept.
+ */
+function isToolFolder(dir: string): boolean {
+  if (existsSync(join(dir, 'pyvenv.cfg'))) return true
+  try {
+    return readFileSync(join(dir, 'CACHEDIR.TAG'), 'utf8').startsWith(CACHEDIR_SIGNATURE)
+  } catch {
+    return false
+  }
+}
 export const MAX_FILE_BYTES = 200_000
 export const MAX_FILES = 2_000
 
@@ -32,7 +48,7 @@ export function collectFiles(root: string, exclude: readonly string[] = []): { p
       const st = lstatSync(full)
       if (st.isSymbolicLink() || (skip.size > 0 && st.isFile() && skip.has(canonical(full)))) continue
       if (st.isDirectory()) {
-        if (!SKIP_DIRS.has(name)) walk(full)
+        if (!SKIP_DIRS.has(name) && !isToolFolder(full)) walk(full)
       } else if (st.isFile() && TEXT_EXTENSIONS.test(name) && st.size <= MAX_FILE_BYTES && !LOCKFILE.test(name)) {
         if (out.length >= MAX_FILES) throw new Error(`more than ${MAX_FILES} text files under ${root}; point at a smaller directory`)
         out.push({ path: relative(root, full).split(sep).join('/'), text: readFileSync(full, 'utf8') })

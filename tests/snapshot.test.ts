@@ -26,6 +26,20 @@ describe('snapshot', () => {
     expect(collectFiles(dir).map((f) => f.path)).toEqual(['src/a.ts'])
   })
 
+  it('skips a Python virtual environment and a tagged cache folder whatever they are named, but not a source folder named venv', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'snap-'))
+    for (const sub of ['.venv/lib', 'env', '.pytest_cache', 'Lib/venv']) mkdirSync(join(dir, sub), { recursive: true })
+    writeFileSync(join(dir, '.venv', 'pyvenv.cfg'), 'home = /usr/bin\n')
+    writeFileSync(join(dir, '.venv', 'lib', 'site.py'), 'x = 1\n')
+    writeFileSync(join(dir, 'env', 'pyvenv.cfg'), 'home = /usr/bin\n')
+    writeFileSync(join(dir, 'env', 'activate.sh'), 'x\n')
+    writeFileSync(join(dir, '.pytest_cache', 'CACHEDIR.TAG'), 'Signature: 8a477f597d28d172789f06886806bc55\n')
+    writeFileSync(join(dir, '.pytest_cache', 'README.md'), 'cache\n')
+    writeFileSync(join(dir, 'Lib', 'venv', '__init__.py'), 'x = 1\n')
+    writeFileSync(join(dir, 'app.py'), 'x = 1\n')
+    expect(collectFiles(dir).map((f) => f.path)).toEqual(['Lib/venv/__init__.py', 'app.py'])
+  })
+
   it('skips only lockfiles, not a source file whose name merely ends in lock, such as clock.json', () => {
     const dir = mkdtempSync(join(tmpdir(), 'snap-'))
     for (const name of ['clock.json', 'unlock.yaml', 'package-lock.json', 'pnpm-lock.yaml', 'npm-shrinkwrap.json']) writeFileSync(join(dir, name), '{}')
