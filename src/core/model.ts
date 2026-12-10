@@ -226,6 +226,9 @@ export class HttpModelClient implements ModelClient {
   }
 
   async complete(req: ModelRequest, signal?: AbortSignal): Promise<ModelReply> {
+    // An abort listener added to a signal that has already fired never runs, so the request (and the key)
+    // would go out after Cancel; refuse it here, as the scripted client does.
+    if (signal?.aborted) throw new CancelledError()
     const url = `${this.opts.baseUrl.replace(/\/+$/, '')}/chat/completions`
     const timeoutMs = this.opts.timeoutMs ?? 60_000
     const timeout = new AbortController()

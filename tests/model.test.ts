@@ -214,6 +214,14 @@ describe('HttpModelClient', () => {
     await expect(pending).rejects.toBeInstanceOf(CancelledError)
   })
 
+  it('sends nothing, and so not the key, when it is asked with a signal that was already cancelled', async () => {
+    const f = fakeFetch(() => ok('{"a":1}'))
+    const cancelled = new AbortController()
+    cancelled.abort()
+    await expect(new HttpModelClient({ ...base, fetch: f.fn }).complete({ step: 'classify', messages: [] }, cancelled.signal)).rejects.toBeInstanceOf(CancelledError)
+    expect(f.calls).toHaveLength(0)
+  })
+
   it('refuses plain http except on localhost, and a missing key or model', () => {
     expect(() => new HttpModelClient({ ...base, baseUrl: 'http://example.test/v1' })).toThrow('https')
     expect(() => new HttpModelClient({ ...base, baseUrl: 'http://localhost:11434/v1' })).not.toThrow()
