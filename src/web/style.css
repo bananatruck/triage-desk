@@ -1,49 +1,55 @@
-/* The app, re-skinned with the shared tokens (tokens.css): the note is the one raised sheet, and one pair of
-   colours carries the checker's verdict. The sky accent marks only the primary action and focus. */
+/* The web app in the Archival Verification Desk palette (tokens.css): a ruled masthead, scrollable
+   control rail, one raised proof sheet for the triage note, and a flat run trace below it. */
 
-/* ---------- header ---------- */
+/* ---------- ruled masthead & intro ---------- */
 
-header.top,
-main.grid,
-footer {
-  max-width: 1320px;
-  margin: 0 auto;
-}
-
-header.top {
-  padding: 20px 32px 20px;
+.app-header-wrap {
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line);
 }
 .app-bar {
+  max-width: 1320px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 56px;
-  margin-bottom: 18px;
-  padding: 0 8px 0 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-3);
-  background: var(--surface);
+  gap: 12px 16px;
+  min-height: 58px;
+  padding: 6px 32px;
 }
-header h1 {
+.app-bar h1 {
   margin: 0;
-  font: 500 1.25rem/1.2 var(--display);
+  font: 500 1.125rem/1.2 var(--display);
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
-header h1 a {
+.app-bar h1 a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   color: var(--ink);
   text-decoration: none;
 }
+.app-mark {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--canvas);
+  display: inline-grid;
+  place-items: center;
+}
 .app-bar nav {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
 .app-bar nav a {
   color: var(--ink-2);
-  padding: 8px 12px;
-  border-radius: var(--r-2);
+  padding: 6px 10px;
+  border-radius: var(--r-1);
   text-decoration: none;
   font-size: 0.9375rem;
 }
@@ -51,23 +57,38 @@ header h1 a {
   color: var(--ink);
   background: var(--subtle);
 }
+
+.app-intro,
+main.grid,
+footer {
+  max-width: 1320px;
+  margin: 0 auto;
+}
+.app-intro {
+  padding: 18px 32px 14px;
+}
 .tagline {
-  margin: 4px 0 14px;
+  margin: 0 0 12px;
   color: var(--ink-2);
-  max-width: 68ch;
+  max-width: 70ch;
+  font-size: 0.9375rem;
 }
 
-/* The disclosure is a statement of fact, not a warning: plain text under an ink rule. */
+/* The disclosure is a plain statement of fact: brass ochre rule for scripted sample, graphite ink for live. */
 .banner {
   margin: 0;
-  padding: 10px 16px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--ochre);
   border-radius: var(--r-2);
-  background: var(--surface);
+  background: var(--ochre-tint);
   max-width: 96ch;
   color: var(--ink-2);
   font-size: 0.9375rem;
+}
+.banner.live {
+  border-left-color: var(--ink);
+  background: var(--surface);
 }
 .banner strong {
   color: var(--ink);
@@ -77,28 +98,40 @@ header h1 a {
 
 main.grid {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 40px;
+  grid-template-columns: 310px minmax(0, 1fr);
+  gap: 36px;
   padding: 8px 32px 32px;
   align-items: start;
 }
 .desk {
   min-width: 0;
   display: grid;
-  gap: 40px;
+  gap: 36px;
 }
 
 @media (max-width: 960px) {
+  .app-bar {
+    padding: 6px 16px;
+  }
+  .app-intro {
+    padding: 14px 16px 12px;
+  }
   main.grid {
     grid-template-columns: 1fr;
-    gap: 28px;
+    gap: 24px;
     padding: 4px 16px 24px;
-  }
-  header.top {
-    padding: 20px 16px 16px;
   }
   .desk {
     gap: 28px;
+  }
+}
+@media (max-width: 560px) {
+  .app-bar nav a.nav-secondary {
+    display: none;
+  }
+  .app-bar nav a {
+    padding: 6px 7px;
+    font-size: 0.875rem;
   }
 }
 
@@ -108,10 +141,17 @@ main.grid {
   min-width: 0;
   position: sticky;
   top: 16px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
 }
 @media (max-width: 960px) {
   .controls {
     position: static;
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
   }
 }
 
@@ -123,6 +163,7 @@ fieldset {
 }
 legend {
   font-weight: 600;
+  font-size: 0.9375rem;
   padding: 0;
   margin-bottom: 6px;
 }
@@ -147,8 +188,9 @@ label {
 .live label {
   display: block;
   font-weight: 600;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   margin-top: 10px;
+  margin-bottom: 3px;
 }
 input[type='text'],
 input[type='url'],
@@ -156,18 +198,25 @@ input[type='password'],
 textarea {
   width: 100%;
   font: inherit;
+  font-size: 0.9375rem;
   padding: 7px 9px;
-  border: 1px solid var(--ink-3);
-  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-2);
   background: var(--surface);
   color: var(--ink);
 }
+input[type='text']:focus,
+input[type='url']:focus,
+input[type='password']:focus,
+textarea:focus {
+  border-color: var(--ochre);
+}
 
 .issue-preview {
-  border-left: 1px solid var(--line);
+  border-left: 2px solid var(--line-strong);
   padding: 0 0 0 12px;
-  margin: 0 0 20px;
-  font-size: 0.9375rem;
+  margin: 0 0 18px;
+  font-size: 0.875rem;
   color: var(--ink-2);
 }
 .issue-preview:empty {
@@ -193,46 +242,49 @@ textarea {
 
 .hint {
   color: var(--ink-2);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 .link-like {
   color: var(--ink);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--ochre);
 }
 /* Each file input is visually hidden after its label, so the label shows the focus instead. */
 .hint:has(> input[type='file']:focus) > .link-like {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--ochre);
   outline-offset: 2px;
 }
 
 button {
   font: inherit;
+  font-size: 0.9375rem;
   padding: 7px 14px;
   min-height: 40px;
   border-radius: var(--r-2);
-  border: 1px solid var(--ink-3);
+  border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
 }
 button:hover:not(:disabled) {
   border-color: var(--ink);
+  background: var(--subtle);
 }
 button:disabled {
   opacity: 0.45;
   cursor: default;
 }
 button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
+  background: var(--cta-bg);
+  border-color: var(--cta-bg);
+  color: var(--cta-fg);
   font-weight: 600;
-  padding: 9px 22px;
-  border-radius: 999px;
+  padding: 9px 18px;
 }
 button.primary:hover:not(:disabled) {
-  background: #33c3ff;
+  background: var(--cta-hover);
+  border-color: var(--cta-hover);
 }
 .actions {
   display: flex;
@@ -247,12 +299,12 @@ button.primary:hover:not(:disabled) {
 }
 pre {
   font-family: var(--mono);
-  font-size: 0.875em;
+  font-size: 0.84375rem;
   white-space: pre-wrap;
   word-break: break-word;
   background: var(--canvas);
-  border: 1px solid var(--subtle);
-  border-radius: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
   padding: 10px;
   margin: 6px 0;
   max-height: 340px;
@@ -263,35 +315,38 @@ pre {
   color: var(--ink-2);
 }
 
-/* ---------- the note: the one raised sheet ---------- */
+/* ---------- the note: the one raised proof sheet ---------- */
 
 .sheet {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-3);
-  padding: 28px 32px 32px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-2);
+  padding: 26px 30px 30px;
   min-width: 0;
 }
 @media (max-width: 960px) {
   .sheet {
-    padding: 20px 16px 24px;
+    padding: 18px 16px 22px;
   }
 }
 .note h2 {
   margin: 0 0 4px;
   font-family: var(--display);
-  font-weight: 500;
-  font-size: 1.625rem;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
 .note h3 {
-  margin: 32px 0 10px;
+  margin: 28px 0 10px;
+  font-family: var(--display);
+  font-weight: 500;
   font-size: 1.0625rem;
 }
 .flag {
-  margin: 0 0 16px;
-  font-size: 0.9375rem;
+  margin: 0 0 14px;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
   color: var(--ink-2);
 }
 .summary {
@@ -303,7 +358,7 @@ pre {
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 28px;
+  gap: 6px 28px;
   margin: 0;
   font-size: 0.9375rem;
 }
@@ -321,22 +376,23 @@ pre {
 }
 .label {
   display: inline-block;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--canvas);
+  padding: 1px 8px;
   margin: 0 4px 2px 0;
-  font-size: 0.875rem;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
 .tally {
-  margin: 20px 0 0;
+  margin: 18px 0 0;
   padding-top: 14px;
-  border-top: 1px solid var(--subtle);
+  border-top: 1px solid var(--line);
   font-size: 0.9375rem;
   color: var(--ink-2);
 }
-
 
 .dups {
   list-style: none;
@@ -359,15 +415,16 @@ pre {
 
 .reply {
   margin: 8px 0 0;
-  padding: 14px 18px;
-  border-left: 3px solid var(--ink);
+  padding: 14px 16px;
+  border-left: 3px solid var(--ochre);
   background: var(--canvas);
   max-width: 72ch;
 }
 .marker {
   font-family: var(--mono);
   font-size: 0.875em;
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--ochre-ink);
 }
 .warning {
   border-left: 3px solid var(--negative);
@@ -381,7 +438,7 @@ pre {
 }
 
 .note .actions {
-  margin-top: 24px;
+  margin-top: 22px;
 }
 
 /* ---------- run trace: flat on the desk, secondary to the note ---------- */
@@ -392,7 +449,7 @@ pre {
 .trace h2 {
   margin: 0;
   font-family: var(--display);
-  font-weight: 500;
+  font-weight: 600;
   font-size: 1.0625rem;
 }
 .trace > .hint {
@@ -407,7 +464,8 @@ pre {
 }
 .position {
   color: var(--ink-2);
-  font-size: 0.9375rem;
+  font-family: var(--mono);
+  font-size: 0.875rem;
   margin-left: 4px;
   font-variant-numeric: tabular-nums;
 }
@@ -428,19 +486,19 @@ pre {
   padding: 0;
   max-height: 420px;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-2);
   background: var(--surface);
 }
 .trace-list:empty {
   display: none;
 }
 .trace-list li + li {
-  border-top: 1px solid var(--subtle);
+  border-top: 1px solid var(--line);
 }
 button.event {
   display: grid;
-  grid-template-columns: 3.2em 4.8em minmax(0, 1fr);
+  grid-template-columns: 3.4em 5.2em minmax(0, 1fr);
   gap: 8px;
   width: 100%;
   min-height: 0;
@@ -456,13 +514,17 @@ button.event:hover:not(:disabled) {
 }
 button.event[aria-current='true'] {
   background: var(--subtle);
-  box-shadow: inset 3px 0 0 var(--ink);
+  box-shadow: inset 3px 0 0 var(--ochre);
 }
 .event .time {
-  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .event .tag {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
   color: var(--ink-2);
 }
 .event .text {
@@ -478,26 +540,28 @@ button.event[aria-current='true'] {
 }
 .trace-detail h3 {
   margin: 0 0 6px;
-  font-size: 0.9375rem;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 .trace-detail .claim {
   font-size: 0.9375rem;
 }
 
 footer {
-  padding: 0 32px 40px;
+  padding: 0 32px 36px;
   color: var(--ink-2);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
 }
 footer p {
-  max-width: 80ch;
+  max-width: 84ch;
   border-top: 1px solid var(--line);
   padding-top: 16px;
   margin: 0;
 }
 @media (max-width: 960px) {
   footer {
-    padding: 0 16px 32px;
+    padding: 0 16px 28px;
   }
 }
 
@@ -506,8 +570,8 @@ footer p {
 dialog.evidence {
   width: min(880px, 94vw);
   max-height: 86vh;
-  border: 1px solid var(--line);
-  border-radius: var(--r-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-2);
   padding: 20px 24px;
   color: var(--ink);
   background: var(--surface);
@@ -518,7 +582,7 @@ dialog.evidence {
   }
 }
 dialog::backdrop {
-  background: rgba(21, 20, 19, 0.45);
+  background: rgba(20, 24, 31, 0.5);
 }
 .dialog-head {
   display: flex;
@@ -528,12 +592,13 @@ dialog::backdrop {
 }
 .dialog-head h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-family: var(--mono);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 dialog .ctext {
-  font-size: 1.0625rem;
+  font-size: 1rem;
   margin: 12px 0 8px;
 }
 .ruling {
@@ -589,11 +654,4 @@ dialog .ctext {
 label.inline {
   display: inline;
   font-weight: 400;
-}
-
-/* On a phone the wordmark already leads back to the overview; the section links would crowd it. */
-@media (max-width: 560px) {
-  .app-bar nav a:not(:last-child) {
-    display: none;
-  }
 }
