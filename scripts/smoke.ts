@@ -115,9 +115,15 @@ async function liveScenario(page: Page, url: string): Promise<void> {
 // sample is disclosed wherever the product is shown, one click opens the app, and reduced motion shows a still.
 async function landingScenario(page: Page, url: string, width: number): Promise<void> {
   const errors: string[] = []
+  const external: string[] = []
+  const origin = new URL(url).origin
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
+  })
+  page.on('request', (req) => {
+    const reqUrl = req.url()
+    if (!reqUrl.startsWith(origin) && !reqUrl.startsWith('data:')) external.push(reqUrl)
   })
   await page.goto(url)
   check(await page.locator('h1').isVisible(), `${width}px landing: the hero headline renders`)
@@ -126,6 +132,7 @@ async function landingScenario(page: Page, url: string, width: number): Promise<
   check((await page.locator('#walkthrough .claim.rejected').first().innerText()).includes('MAX_DELAY'), `${width}px landing: the walkthrough shows the MAX_DELAY claim rejected by the checker`)
   await page.locator('#walkthrough[data-state="done"]').waitFor({ timeout: 30_000 })
   check((await page.locator('#walkthrough .wt-caught').innerText()).includes('MAX_DELAY'), `${width}px landing: the walkthrough ends on the note with the rejected claim visible`)
+  await page.screenshot({ path: join(outDir, `landing-full-${width}.png`), fullPage: true })
   // Pausing holds the loop: nothing new appears in the trace while paused.
   await page.locator('#walkthrough[data-state="running"]').waitFor({ timeout: 30_000 })
   const pause = page.getByRole('button', { name: 'Pause the walkthrough' })
@@ -142,12 +149,66 @@ async function landingScenario(page: Page, url: string, width: number): Promise<
   check(proofs === 3, `${width}px landing: every proof block from the product carries the sample disclosure`)
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   check(overflow <= 0, `${width}px landing: no horizontal scrolling`)
+  check(external.length === 0, `${width}px landing: zero external network requests (${external.join(' | ')})`)
   await page.screenshot({ path: join(outDir, `landing-${width}.png`) })
   await page.locator('#try-sample').click()
   await page.locator('#run').waitFor()
   check(new URL(page.url()).pathname.endsWith('/app/'), `${width}px landing: Try the sample opens the app in one click`)
   check((await page.locator('#issue-41').isChecked()) && (await page.locator('#mode-scripted').isChecked()), `${width}px landing: the app opens with Scripted sample and issue #41 selected`)
   check(errors.length === 0, `${width}px landing: no page errors (${errors.join(' | ')})`)
+}
+
+async function privacyScenario(page: Page, url: string, width: number): Promise<void> {
+  const errors: string[] = []
+  const external: string[] = []
+  const origin = new URL(url).origin
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  page.on('request', (req) => {
+    const reqUrl = req.url()
+    if (!reqUrl.startsWith(origin) && !reqUrl.startsWith('data:')) external.push(reqUrl)
+  })
+  await page.goto(`${url}privacy/`)
+  check((await page.locator('h1').innerText()).includes('Privacy'), `${width}px privacy: heading renders`)
+  const storage = await page.evaluate(async () => ({
+    cookies: document.cookie,
+    local: localStorage.length,
+    session: sessionStorage.length,
+    caches: 'caches' in window ? (await caches.keys()).length : 0,
+  }))
+  check(storage.cookies === '' && storage.local === 0 && storage.session === 0 && storage.caches === 0, `${width}px privacy: zero cookies and zero browser storage`)
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  check(overflow <= 0, `${width}px privacy: no horizontal scrolling`)
+  check(external.length === 0, `${width}px privacy: zero external network requests (${external.join(' | ')})`)
+  check(errors.length === 0, `${width}px privacy: no page errors (${errors.join(' | ')})`)
+  await page.screenshot({ path: join(outDir, `privacy-${width}.png`), fullPage: true })
+}
+
+async function seoScenario(page: Page, url: string): Promise<void> {
+  await page.goto(url)
+  const canonical = await page.locator('link[rel="canonical"]').getAttribute('href')
+  check(canonical === 'https://bananatruck.github.io/triage-desk/', 'seo: landing canonical matches GitHub Pages URL')
+  const ogImage = await page.locator('meta[property="og:image"]').getAttribute('content')
+  check(ogImage === 'https://bananatruck.github.io/triage-desk/og-image.png', 'seo: landing og:image points to og-image.png')
+  const ldRaw = await page.locator('script[type="application/ld+json"]').innerText()
+  const ld = JSON.parse(ldRaw) as { '@type'?: string; name?: string }
+  check(ld['@type'] === 'WebApplication' && ld.name === 'Triage Desk', 'seo: landing JSON-LD declares WebApplication')
+
+  const ogRes = await page.request.get(`${url}og-image.png`)
+  check(ogRes.status() === 200 && (ogRes.headers()['content-type'] ?? '').includes('image/png'), 'seo: og-image.png is served as PNG')
+  const robotsRes = await page.request.get(`${url}robots.txt`)
+  check(robotsRes.status() === 200 && (await robotsRes.text()).includes('sitemap.xml'), 'seo: robots.txt is served and references sitemap.xml')
+  const sitemapRes = await page.request.get(`${url}sitemap.xml`)
+  const sitemapText = await sitemapRes.text()
+  check(
+    sitemapRes.status() === 200 &&
+      sitemapText.includes('https://bananatruck.github.io/triage-desk/') &&
+      sitemapText.includes('https://bananatruck.github.io/triage-desk/app/') &&
+      sitemapText.includes('https://bananatruck.github.io/triage-desk/privacy/'),
+    'seo: sitemap.xml lists landing, app, and privacy URLs',
+  )
 }
 
 async function reducedMotionScenario(page: Page, url: string): Promise<void> {
@@ -169,10 +230,16 @@ try {
     const landing = await browser.newPage({ viewport: { width, height } })
     await landingScenario(landing, url, width)
     await landing.close()
+    const privacy = await browser.newPage({ viewport: { width, height } })
+    await privacyScenario(privacy, url, width)
+    await privacy.close()
     const page = await browser.newPage({ viewport: { width, height } })
     await scenario(page, url, width)
     await page.close()
   }
+  const seo = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  await seoScenario(seo, url)
+  await seo.close()
   const still = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   await reducedMotionScenario(still, url)
   await still.close()
