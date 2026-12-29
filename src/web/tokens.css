@@ -1,12 +1,18 @@
-/* Shared tokens for the landing page and the app: the house neutrals, the sky accent and the three faces.
-   Fonts are self-hosted from @fontsource packages (latin subset, only the weights used); nothing is
-   fetched from a font service. */
+/* Shared tokens for the landing page, privacy page, and app: the Archival Verification Desk palette
+   and self-hosted fonts from @fontsource packages (latin subset, only the weights used). */
 @font-face {
   font-family: 'Space Grotesk';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
   src: url('../../node_modules/@fontsource/space-grotesk/files/space-grotesk-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/space-grotesk/files/space-grotesk-latin-600-normal.woff2') format('woff2');
 }
 @font-face {
   font-family: 'DM Sans';
@@ -29,56 +35,78 @@
   font-display: swap;
   src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2');
 }
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2') format('woff2');
+}
 
 :root {
-  --canvas: #efebe4;
-  --surface: #f7f5f0;
-  --subtle: #e5e0d7;
-  --ink: #151413;
-  --ink-2: #45413c;
-  --ink-3: #625d56;
-  --line: #d9d3c8;
-  --line-strong: #c3bcb0;
-  /* Sky. Filled with on-accent ink (7.9:1); as text or a focus ring the darker accent-ink is used,
-     because the sky itself is 2.0:1 on the canvas. */
-  --accent: #00b4ff;
-  --on-accent: #151413;
-  --accent-ink: #075c9e;
-  --accent-soft: #dcf0fb;
-  --accent-deep: #2c79b8;
-  --positive: #146c35;
-  --positive-tint: #e3f1e8;
-  --positive-mark: #b9dec7;
-  --negative: #b91c1c;
-  --negative-tint: #fbe8e7;
-  --display: 'Space Grotesk', system-ui, sans-serif;
+  /* Core archival desk neutrals */
+  --canvas: #f5f6f8;
+  --surface: #ffffff;
+  --subtle: #eaeef3;
+  --ink: #14181f;
+  --ink-2: #4c5766;
+  --ink-3: #5b6676;
+  --line: #d6dce4;
+  --line-strong: #b6c0ce;
+
+  /* Primary interactive surface (solid graphite ink) and brass ochre pin/focus accent */
+  --cta-bg: #14181f;
+  --cta-fg: #ffffff;
+  --cta-hover: #27303f;
+  --ochre: #9a5608;
+  --ochre-ink: #7d4405;
+  --ochre-tint: #fbf1e3;
+  --ochre-line: #e4c599;
+
+  /* Semantic verdict pair, reserved exclusively for checker rulings */
+  --positive: #15623b;
+  --positive-tint: #e6f4ec;
+  --positive-mark: #bbe3cb;
+  --negative: #b42318;
+  --negative-tint: #fdeceb;
+
+  /* Typography */
+  --display: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --sans: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --r-1: 4px;
-  --r-2: 8px;
-  --r-3: 16px;
-  --r-4: 24px;
+
+  /* Documentary corner scale: crisp sheets and rectangular controls */
+  --r-1: 3px;
+  --r-2: 4px;
+  --r-3: 6px;
+
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: #0e0d0c;
-    --surface: #171614;
-    --subtle: #211f1c;
-    --ink: #ede9e2;
-    --ink-2: #b8b1a6;
-    --ink-3: #9a9389;
-    --line: #2d2a26;
-    --line-strong: #3e3a35;
-    --accent-ink: #5cc9ff;
-    --accent-soft: #0a2433;
-    --accent-deep: #5cc9ff;
-    --positive: #6fd394;
-    --positive-tint: #12261a;
-    --positive-mark: #1f4a2f;
-    --negative: #ff8f87;
-    --negative-tint: #2e1513;
+    --canvas: #101318;
+    --surface: #161b22;
+    --subtle: #202731;
+    --ink: #eceff4;
+    --ink-2: #aeb8c6;
+    --ink-3: #8c98a8;
+    --line: #2a323d;
+    --line-strong: #3d4858;
+
+    --cta-bg: #eceff4;
+    --cta-fg: #101318;
+    --cta-hover: #ffffff;
+    --ochre: #e5a94e;
+    --ochre-ink: #f2c070;
+    --ochre-tint: #2a2115;
+    --ochre-line: #5b4423;
+
+    --positive: #6ed49b;
+    --positive-tint: #12271c;
+    --positive-mark: #1e4b33;
+    --negative: #ff8b82;
+    --negative-tint: #2d1615;
   }
 }
 
@@ -94,16 +122,16 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font: 16px/1.55 var(--sans);
+  font: 16px/1.6 var(--sans);
 }
 
 a {
-  color: var(--accent-ink);
+  color: var(--ochre);
   text-underline-offset: 3px;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--ochre);
   outline-offset: 2px;
 }
 
@@ -116,6 +144,7 @@ a {
   top: 12px;
   background: var(--surface);
   color: var(--ink);
+  border: 1px solid var(--ink);
   padding: 8px 14px;
   border-radius: var(--r-2);
   z-index: 50;
@@ -130,47 +159,56 @@ a {
   white-space: nowrap;
 }
 
-/* Filled and quiet buttons as links or buttons, shared by both pages. */
+/* Shared rectangular documentary controls */
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 8px;
   min-height: 44px;
-  padding: 10px 20px;
-  border-radius: 999px;
+  padding: 10px 18px;
+  border-radius: var(--r-2);
   border: 1px solid transparent;
-  font: 600 1rem/1.2 var(--sans);
+  font: 600 0.9375rem/1.2 var(--sans);
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
 }
 .btn-fill {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  border-color: var(--cta-bg);
 }
 .btn-fill:hover {
-  background: #33c3ff;
+  background: var(--cta-hover);
+  border-color: var(--cta-hover);
+}
+.btn-outline {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+.btn-outline:hover {
+  border-color: var(--ink);
+  background: var(--subtle);
 }
 .btn-quiet {
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-2);
 }
 .btn-quiet:hover {
+  color: var(--ink);
   text-decoration: underline;
 }
-.btn .arrow {
-  transition: transform 160ms ease-out;
-}
-.btn:hover .arrow {
-  transform: translateX(3px);
-}
+
 @media (prefers-reduced-motion: reduce) {
-  .btn .arrow {
+  .btn {
     transition: none;
   }
 }
 
-/* Code is shown exactly as written: JetBrains Mono would otherwise draw <= as one sign. */
+/* Code renders literally: JetBrains Mono would otherwise draw <= or => as ligatures. */
 code,
 pre,
 table.code,

@@ -1,30 +1,29 @@
-/* A claim as a row of the check, and cited code with the quote marked: shared by the app and the landing
-   page, so the product in the hero and the product you open look the same. */
+/* A claim as a row of the verification ledger, and cited code with the quote marked.
+   Shared by the app and the landing page so both show the same checker output. */
 
 code {
   font-family: var(--mono);
   font-size: 0.875em;
   background: var(--subtle);
-  padding: 0 3px;
+  padding: 1px 4px;
   border-radius: var(--r-1);
 }
 
-/* A claim is a row of the check: id, claim, verdict; under it each citation with the quote looked for. */
 .claims {
   display: grid;
-  border-top: 1px solid var(--subtle);
+  border-top: 1px solid var(--line);
 }
 .claim {
   display: grid;
-  grid-template-columns: 2.4em minmax(0, 1fr) auto;
+  grid-template-columns: 2.5em minmax(0, 1fr) auto;
   gap: 6px 12px;
   align-items: baseline;
-  padding: 14px 0 14px 12px;
+  padding: 13px 10px 13px 12px;
   border-left: 3px solid transparent;
-  font-size: 1.0625rem;
+  font-size: 1rem;
 }
 .claims > .claim {
-  border-bottom: 1px solid var(--subtle);
+  border-bottom: 1px solid var(--line);
 }
 .claim.verified {
   border-left-color: var(--positive);
@@ -34,19 +33,28 @@ code {
   background: var(--negative-tint);
 }
 .cid {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 .badge {
-  font-size: 0.9375rem;
-  font-weight: 600;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
   white-space: nowrap;
-  padding-right: 4px;
+  padding: 2px 7px;
+  border-radius: var(--r-1);
 }
 .claim.verified .badge {
   color: var(--positive);
+  background: var(--positive-tint);
 }
 .claim.rejected .badge {
   color: var(--negative);
+  background: var(--surface);
+  border: 1px solid var(--negative);
 }
 .refs {
   grid-column: 2 / 4;
@@ -54,7 +62,7 @@ code {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 4px;
+  gap: 5px;
   font-size: 0.9375rem;
 }
 .refs li {
@@ -65,31 +73,57 @@ code {
 }
 .quote {
   font-family: var(--mono);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
-.evidence-link,
-.evidence-ref {
+
+/* Interactive citation button inside /app/ */
+.evidence-link {
   font-family: var(--mono);
-  font-size: 0.875rem;
-  min-height: 32px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  min-height: 30px;
   padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-1);
+  background: var(--surface);
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: var(--line);
+  text-decoration-color: var(--ochre);
 }
 .evidence-link:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--subtle);
   text-decoration-color: var(--ink);
 }
+
+/* Non-interactive citation tag on the landing page walkthrough and proof plates */
+.evidence-ref {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  background: var(--subtle);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
 @media (max-width: 960px) {
   .claim {
-    grid-template-columns: 2.2em minmax(0, 1fr);
+    grid-template-columns: 2.3em minmax(0, 1fr);
     padding-left: 10px;
   }
   .claim .badge {
     grid-column: 2;
     grid-row: 2;
+    justify-self: start;
   }
   .refs {
     grid-column: 2;
@@ -97,7 +131,7 @@ code {
 }
 
 details.rejected {
-  margin-top: 4px;
+  margin-top: 6px;
 }
 details.rejected summary {
   cursor: pointer;
@@ -109,7 +143,7 @@ details.rejected summary {
 }
 .reasons {
   margin: 0;
-  padding: 8px 12px 12px 36px;
+  padding: 8px 12px 12px 34px;
   background: var(--negative-tint);
   border-left: 3px solid var(--negative);
   color: var(--negative);
@@ -123,17 +157,18 @@ table.code {
   border-collapse: collapse;
   width: 100%;
   font-family: var(--mono);
-  font-size: 0.875rem;
+  font-size: 0.84375rem;
   line-height: 1.6;
 }
 table.code th {
   text-align: right;
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-weight: 400;
-  padding: 0 12px 0 4px;
+  padding: 0 12px 0 6px;
   user-select: none;
   width: 3.2em;
-  border-right: 1px solid var(--subtle);
+  border-right: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
 }
 table.code td {
   white-space: pre-wrap;
@@ -148,23 +183,14 @@ table.code td {
 }
 tr.cited th {
   color: var(--ink);
+  font-weight: 500;
 }
 mark {
   background: var(--positive-mark);
   color: inherit;
-  padding: 0 1px;
+  padding: 0 2px;
   border-radius: 2px;
 }
 .issue-body {
   white-space: pre-wrap;
-}
-/* The landing page's walkthrough shows a citation as text in the shape of the app's button. */
-.evidence-ref {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  border: 1px solid var(--ink-3);
-  border-radius: var(--r-2);
-  text-decoration: none;
-  color: var(--ink);
 }
