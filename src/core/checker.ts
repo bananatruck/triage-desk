@@ -15,7 +15,7 @@ const EXTENSIONS = TEXT_FILE_EXTENSIONS.join('|')
 /** A file path as claims write it: optional folders, a name that may contain dots, and a known extension. */
 const PATH_SOURCE = `(?:[\\w.-]+\\/)*[\\w-]+(?:\\.[\\w-]+)*\\.(?:${EXTENSIONS})\\b`
 export const MAX_SPAN_LINES = 40
-/** What joins the two ends of a line range: "12-14", "12 – 14", "12 to 14", "12 through 14". */
+/** What joins the two ends of a line range: "12-14", "12 U+2013 14", "12 to 14", "12 through 14". */
 const RANGE_SEP = `(?:\\s*[-\u2013]\\s*|\\s+(?:to|through)\\s+)`
 
 export interface CheckContext {
