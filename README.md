@@ -71,7 +71,7 @@ src/core/      schema, types, text, retrieval, tools, checker, model, agent (ste
 src/samples/   the scripted replies for the three sample issues
 src/data/      the ferryq snapshot, generated from samples/ferryq by scripts/build-sample.ts (a test fails if it drifts)
 src/cli/       the command line and the snapshot builder
-src/web/       the static site (no framework): the landing page (landing.ts, walkthrough.ts) and the app (main.ts) at app/
+src/web/       the static site (no framework): landing page (landing.ts, walkthrough.ts), app (main.ts) at app/, and privacy page (privacy.ts) at privacy/
 samples/       the synthetic ferryq repository, its earlier issues and the three new issues
 scripts/       static server, browser smoke test, sample generator, demo recorder
 tests/         Vitest suites
@@ -117,7 +117,8 @@ Checks, the same as CI:
 pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm smoke
 ```
 
-`pnpm smoke` drives the production build in Chromium at 1440 and 390 pixels wide: the landing page (the hero runs sample #41 to the note with the rejected claim, pauses and plays again, every piece of the product on it carries the sample disclosure, Try the sample opens the app with sample #41 selected, and with reduced motion the hero is a still), then in the app a keyboard-only run of sample #41, the status line announcing the claim the checker rejects, evidence dialog and focus returning to its button, visible focus on the file-loading labels, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
+`pnpm test` runs 171 Vitest unit tests across 16 files.
+`pnpm smoke` runs 86 browser checks against the production build in Chromium at 1440 and 390 pixels wide: the landing page (the hero runs sample #41 to the note with the rejected claim, pauses and plays again, every piece of the product carries the sample disclosure, zero external requests, Try the sample opens the app with sample #41 selected, and with reduced motion the hero is a still), the privacy page (zero cookies, zero browser storage, zero external requests, no horizontal scroll), SEO and static discovery files (canonical links, Open Graph image, JSON-LD, `robots.txt`, `sitemap.xml`), then in the app a keyboard-only run of sample #41, the status line announcing the claim the checker rejects, evidence dialog and focus returning to its button, visible focus on the file-loading labels, trace stepping, no horizontal scroll, no page errors, then live mode in the browser against a fake endpoint served by the test, and loading a snapshot.
 Set `CHROMIUM_PATH` if Chromium is not found.
 
 ## Live mode and your key
@@ -149,16 +150,16 @@ Set `CHROMIUM_PATH` if Chromium is not found.
 
 ## The site
 
-The site's root is a landing page; the app is at `app/`.
-The product in the landing page's hero is not a recording: it is the real pipeline running the scripted sample of issue #41 in the page (`src/web/walkthrough.ts`), drawn with the app's own claim rows, on a loop with a "Pause the walkthrough" control.
+The site's root is a landing page; the app is at `app/`, and the privacy notice is at `privacy/` (https://bananatruck.github.io/triage-desk/privacy/).
+The product in the landing page's hero is not a recording: it is the real pipeline running the scripted sample of issue #41 in the page (`src/web/walkthrough.ts`), drawn with a live stage rail and the app's own claim rows, on a loop with a docked "Pause the walkthrough" control.
 With reduced motion it is a still of the finished note, computed the same way.
 The hero, the proof blocks and the window frame all say that the replies are written by hand and that `ferryq` is synthetic.
-Colours: the accent is sky `#00b4ff`, filled with ink `#151413` (7.9:1); where the accent is text or a focus ring it is `#075c9e` (5.8:1 on the page background), because the sky itself is 2.0:1 there.
+Colours: drafting paper `#f5f6f8` and proof sheets `#ffffff` with graphite ink `#14181f` (17.8:1 on `#ffffff`, 16.4:1 on `#f5f6f8`), ledger slate `#4c5766` (7.2:1 on `#ffffff`), brass ochre `#9a5608` (5.7:1 on `#ffffff`, 5.3:1 on `#f5f6f8`) for links and focus rings, and checked moss `#15623b` (7.3:1) paired with rejected carmine `#b42318` (6.0:1) reserved exclusively for checker rulings, with full dark-mode parity via `prefers-color-scheme: dark`.
 
 ## Third-party software
 
 Triage Desk has no runtime dependencies.
-The built site contains only this project's code, the small module loader Vite adds (MIT), and three fonts, self-hosted from their `@fontsource` packages (latin subset, only the weights used): Space Grotesk 500, DM Sans 400 and 600, and JetBrains Mono 400, all under the SIL Open Font License 1.1.
+The built site contains only this project's code, the small module loader Vite adds (MIT), and three fonts, self-hosted from their `@fontsource` packages (latin subset, only the weights used): Space Grotesk 500 and 600, DM Sans 400 and 600, and JetBrains Mono 400 and 500, all under the SIL Open Font License 1.1.
 The build copies each font's licence into `third-party/` beside the site.
 
 | Font package | Version | Licence |
@@ -182,8 +183,7 @@ Development tools, installed from npm and not redistributed:
 
 ## Status
 
-Built from scratch for the Zyrelyx Global AI Hackathon, inside its sprint window (the first commit is from 2026-12-01).
-Working: the pipeline, the checker, the command line, the web app, three scripted samples, snapshot building and loading, CI and the Pages deploy workflow.
+Working: the pipeline, the deterministic checker, the command line, the web app, three scripted samples, snapshot building and loading, the privacy page, CI, and the Pages deploy workflow.
 Not done: a measured evaluation with real models, posting to GitHub, and fetching a repository directly from GitHub.
 
 ## Licence
