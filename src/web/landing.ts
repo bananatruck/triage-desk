@@ -3,6 +3,7 @@
 
 import './tokens.css'
 import './landing.css'
+import './summits.css'
 import type { TriageNote } from '../core/pipeline.ts'
 import { replyParts } from '../core/render.ts'
 import { SAMPLE_SNAPSHOT } from '../samples/index.ts'

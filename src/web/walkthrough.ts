@@ -1,6 +1,6 @@
 // The landing page's hero: the real pipeline running the scripted sample of issue 41 in this page, shown in
-// a window with the app's own claim rows. It loops with a pause control; with reduced motion it is a still
-// of the finished note. It never calls a model.
+// a workbench with a live stage rail and the app's own claim rows. It loops with a docked pause control;
+// with reduced motion it is a still of the finished note. It never calls a model.
 
 import type { RunResult, TriageNote } from '../core/pipeline.ts'
 import { describe, type TraceEvent } from '../core/trace.ts'
@@ -13,6 +13,17 @@ const HOLD_MS = 9000
 
 export const SAMPLE_DISCLOSURE =
   'Scripted sample: the model replies are written by hand and replayed through the real pipeline, running in this page. No model is called. The repository ferryq and its issues are synthetic.'
+
+type StageKey = 'classify' | 'investigate' | 'checker' | 'duplicates' | 'draft'
+type StageStatus = 'idle' | 'active' | 'passed' | 'caught'
+
+const STAGES: { key: StageKey; label: string }[] = [
+  { key: 'classify', label: '1 Classify' },
+  { key: 'investigate', label: '2 Investigate' },
+  { key: 'checker', label: 'Checker gate' },
+  { key: 'duplicates', label: '3 Duplicates' },
+  { key: 'draft', label: '4 Draft' },
+]
 
 function tone(e: TraceEvent): string {
   if (e.type === 'check' || e.type === 'check.reply') return e.ok ? 'good' : 'bad'
@@ -42,7 +53,51 @@ export function finalNote(note: TriageNote): HTMLElement[] {
 export function mountWalkthrough(root: HTMLElement, reducedMotion: boolean): { done: Promise<RunResult> } {
   const events = h('ol', { class: 'wt-events', 'aria-label': 'Run trace events' })
   const note = h('div', { class: 'wt-note-body' })
-  const pause = h('button', { type: 'button', class: 'wt-pause', 'aria-pressed': 'false' }, 'Pause the walkthrough')
+  const pause = h('button', { type: 'button', class: 'wt-pause', 'aria-pressed': 'false', 'data-cursor': 'self' }, 'Pause the walkthrough')
+
+  const stageEls = new Map<StageKey, HTMLElement>()
+  const stageList = h(
+    'ol',
+    { class: 'wt-stages', 'aria-label': 'Pipeline stages' },
+    STAGES.map((s) => {
+      const item = h('li', { class: 'wt-stage', 'data-stage': s.key, 'data-status': 'idle' }, s.label)
+      stageEls.set(s.key, item)
+      return item
+    }),
+  )
+
+  const setStage = (key: StageKey, status: StageStatus): void => {
+    const el = stageEls.get(key)
+    if (el) el.dataset.status = status
+  }
+
+  const resetStages = (): void => {
+    for (const s of STAGES) setStage(s.key, 'idle')
+  }
+
+  let checkerCaught = false
+
+  const updateStages = (e: TraceEvent): void => {
+    if (e.type === 'step.start') {
+      if (e.step === 'classify') setStage('classify', 'active')
+      else if (e.step === 'investigate') setStage('investigate', 'active')
+      else if (e.step === 'duplicates') setStage('duplicates', 'active')
+      else if (e.step === 'draft') setStage('draft', 'active')
+    } else if (e.type === 'step.end') {
+      if (e.step === 'classify') setStage('classify', 'passed')
+      else if (e.step === 'investigate') setStage('investigate', 'passed')
+      else if (e.step === 'duplicates') setStage('duplicates', 'passed')
+      else if (e.step === 'draft') setStage('draft', 'passed')
+    } else if (e.type === 'check' || e.type === 'check.reply') {
+      if (!e.ok) {
+        checkerCaught = true
+        setStage('checker', 'caught')
+      } else if (!checkerCaught) {
+        setStage('checker', 'passed')
+      }
+    }
+  }
+
   const frame = h(
     'div',
     { class: 'window' },
@@ -50,9 +105,11 @@ export function mountWalkthrough(root: HTMLElement, reducedMotion: boolean): { d
       'div',
       { class: 'window-bar' },
       h('span', { class: 'window-title' }, 'Triage Desk'),
-      h('span', { class: 'window-issue' }, `Issue #${WALKTHROUGH_ISSUE} on ferryq`),
+      h('span', { class: 'window-issue' }, `ferryq #${WALKTHROUGH_ISSUE}`),
       h('span', { class: 'sample-pill' }, 'Scripted sample'),
+      reducedMotion ? null : pause,
     ),
+    stageList,
     h(
       'div',
       { class: 'window-body' },
@@ -62,9 +119,10 @@ export function mountWalkthrough(root: HTMLElement, reducedMotion: boolean): { d
     h('p', { class: 'window-foot sample-disclosure' }, SAMPLE_DISCLOSURE, reducedMotion ? ' Shown as a still because your system asks for reduced motion.' : null),
   )
   clear(root)
-  append(root, [reducedMotion ? null : h('div', { class: 'wt-controls' }, pause), frame])
+  append(root, [frame])
 
   const addEvent = (e: TraceEvent): void => {
+    updateStages(e)
     events.append(
       h('li', { class: `wt-event ${tone(e)}` }, h('span', { class: 'time' }, `${(e.t / 1000).toFixed(1)}s`), h('span', { class: 'text' }, ...inlineCode(describe(e)))),
     )
@@ -79,6 +137,8 @@ export function mountWalkthrough(root: HTMLElement, reducedMotion: boolean): { d
   }
 
   const reset = (): void => {
+    checkerCaught = false
+    resetStages()
     clear(events)
     clear(note)
     append(note, [h('h3', { class: 'wt-heading' }, `Triage note for #${WALKTHROUGH_ISSUE}`), h('p', { class: 'wt-empty' }, 'Running the pipeline...')])
@@ -87,8 +147,16 @@ export function mountWalkthrough(root: HTMLElement, reducedMotion: boolean): { d
   const finish = (result: RunResult): void => {
     clear(note)
     note.scrollTop = 0
-    if (result.ok) append(note, finalNote(result.note))
-    else append(note, [h('p', { class: 'warning' }, `The sample run failed: ${result.error.message}`)])
+    if (result.ok) {
+      setStage('classify', 'passed')
+      setStage('investigate', 'passed')
+      setStage('checker', result.note.sentBack.length > 0 || result.note.rejected.length > 0 ? 'caught' : 'passed')
+      setStage('duplicates', 'passed')
+      setStage('draft', 'passed')
+      append(note, finalNote(result.note))
+    } else {
+      append(note, [h('p', { class: 'warning' }, `The sample run failed: ${result.error.message}`)])
+    }
     root.dataset.state = 'done'
   }
 
