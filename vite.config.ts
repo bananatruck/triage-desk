@@ -27,8 +27,12 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: true,
     rollupOptions: {
-      // The landing page at the root, and the app one folder down.
-      input: { main: join(import.meta.dirname, 'index.html'), app: join(import.meta.dirname, 'app', 'index.html') },
+      // The landing page at the root, the app at app/, and the privacy page at privacy/.
+      input: {
+        main: join(import.meta.dirname, 'index.html'),
+        app: join(import.meta.dirname, 'app', 'index.html'),
+        privacy: join(import.meta.dirname, 'privacy', 'index.html'),
+      },
     },
   },
   test: { include: ['tests/**/*.test.ts'] },

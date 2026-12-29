@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="How Triage Desk handles data in your browser: zero cookies, zero browser storage, local self-hosted fonts, offline scripted mode, and direct opt-in Live mode requests." />
+    <title>Privacy: Triage Desk</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%2314181f'/%3E%3Cpath d='M3.75 8.5l2.75 2.75L12.25 4.75' stroke='%236ed49b' stroke-width='2' stroke-linecap='square' fill='none'/%3E%3C/svg%3E" />
+  </head>
+  <body class="privacy-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <div class="header-wrap">
+      <header class="site-header">
+        <a class="wordmark" href="../">
+          <svg class="wordmark-mark" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+            <rect width="18" height="18" rx="2" fill="currentColor" />
+            <path d="M4.5 9.5l3 3L13.5 5.5" fill="none" stroke="var(--canvas)" stroke-width="2" stroke-linecap="square" />
+          </svg>
+          Triage Desk
+        </a>
+        <nav class="site-nav" aria-label="Site">
+          <a href="../">Overview</a>
+          <a href="../app/">App</a>
+          <a href="https://github.com/bananatruck/triage-desk">Source</a>
+        </nav>
+      </header>
+    </div>
+
+    <main id="main" class="privacy-main">
+      <div class="privacy-head">
+        <h1>Privacy and local data</h1>
+        <p>Triage Desk is a static web application. It has no backend server, no accounts, no analytics, and no cookies.</p>
+      </div>
+
+      <ul class="summary-grid" aria-label="Privacy summary">
+        <li><strong>0 cookies</strong>No first-party or third-party cookies are set. There is no cookie banner because there are no cookies.</li>
+        <li><strong>0 browser storage</strong>Does not write to <code>localStorage</code>, <code>sessionStorage</code>, <code>IndexedDB</code>, or Cache Storage.</li>
+        <li><strong>0 third-party assets</strong>All scripts and fonts are bundled and served from this site. No external CDNs or trackers load.</li>
+        <li><strong>Opt-in network calls</strong>Scripted mode makes zero requests. Live mode calls only the model endpoint you enter.</li>
+      </ul>
+
+      <article class="privacy-sheet">
+        <section>
+          <h2>Scripted sample mode</h2>
+          <p>The landing page walkthrough and the default Scripted sample mode in the app run completely inside your browser tab. They replay hand-written sample replies through the real pipeline and make zero external network requests.</p>
+        </section>
+
+        <section>
+          <h2>Live mode and your API key</h2>
+          <p>Live mode is off by default. It sends network traffic only when you switch to Live mode, enter an endpoint, model name, and API key, and press Run triage.</p>
+          <ul>
+            <li>Your browser sends <code>POST &lt;baseUrl&gt;/chat/completions</code> with <code>Authorization: Bearer &lt;key&gt;</code> directly to the OpenAI-compatible endpoint you type.</li>
+            <li>Plain <code>http://</code> endpoints are refused except for <code>localhost</code>, <code>127.0.0.1</code>, and <code>[::1]</code> so a local model server works over loopback.</li>
+            <li>Prompts sent to that endpoint contain the selected issue text and relevant repository file or issue excerpts retrieved by the pipeline.</li>
+            <li>Your API key stays only in the tab's memory. Reloading or closing the tab clears it.</li>
+            <li>The key is redacted from HTTP error messages and is never written into the run trace, the triage note, or a downloaded JSON file.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Local files, clipboard, and downloads</h2>
+          <p>Opening a saved run or loading a repository snapshot reads the file in your browser tab using the File API. Snapshot contents stay in tab memory and are never uploaded unless you explicitly run Live mode against an endpoint you configure.</p>
+          <p>Copying a note uses your browser clipboard locally, and downloading a run creates a local JSON Blob directly in the tab.</p>
+        </section>
+
+        <section>
+          <h2>Fonts and third-party notices</h2>
+          <p>Space Grotesk, DM Sans, and JetBrains Mono are bundled into the site from local <code>@fontsource</code> packages under the SIL Open Font License 1.1. Their licence files are shipped beside the site under <code>third-party/</code>. No requests are made to external font hosts.</p>
+        </section>
+
+        <section>
+          <h2>Static hosting on GitHub Pages</h2>
+          <p>This site is hosted on GitHub Pages. When your browser downloads the static HTML, CSS, JavaScript, and font files, GitHub may log standard HTTP request metadata (such as IP address, timestamp, and requested path) under GitHub's privacy policy.</p>
+        </section>
+
+        <div class="privacy-actions">
+          <a class="btn btn-fill" href="../app/" data-cursor="self">Open the app</a>
+          <a class="btn btn-outline" href="../" data-cursor="self">Back to overview</a>
+        </div>
+      </article>
+    </main>
+
+    <footer class="summits" aria-label="Site footer">
+      <div class="summits-view">
+        <div class="summits-range" aria-hidden="true"></div>
+        <ul>
+          <li><a href="../">Overview</a></li>
+          <li><a href="../app/">App</a></li>
+          <li><a href="https://github.com/bananatruck/triage-desk">Source</a></li>
+          <li><a href="https://github.com/bananatruck/triage-desk/blob/main/LICENSE">MIT</a></li>
+        </ul>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/web/privacy.ts"></script>
+    <script src="../cursor.js" defer></script>
+  </body>
+</html>
